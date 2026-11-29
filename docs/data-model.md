@@ -28,7 +28,7 @@ erDiagram
 
 ### users — Пользователь
 - `email varchar(320) NOT NULL` с уникальным индексом по `lower(email)`;
-- `display_name varchar(50) NOT NULL`, по умолчанию `Участник ` + `id` после регистрации;
+- `display_name varchar(250) NOT NULL`, по умолчанию `Участник ` + `id` после регистрации; ёмкость учитывает HTML-экранирование исходного имени длиной до 50 символов;
 - `created_at`, `updated_at` NOT NULL.
 
 ### sessions — Сессия
@@ -99,6 +99,10 @@ IP-лимиты и время последнего запроса хранятс
 - `retry_count integer NOT NULL DEFAULT 0 CHECK (retry_count BETWEEN 0 AND 3)`;
 - `next_retry_at`, `created_at`, `updated_at` NOT NULL;
 - индекс `(status,next_retry_at)` для воркера; payload не содержит секретов и кодов.
+
+## 2.1. Состав модели фичи A
+
+Фиче A нужны только `users`, `sessions`, `auth_codes`, `auth_rate_limits`; их поля и ограничения полностью определены выше и здесь не переопределяются. Новых таблиц, полей и внешних связей с поездками фича не добавляет. `pending_trip_id` является только полем HTTP-ответа, в модели A не сохраняется. Для `users` после вставки обязательно устанавливается `display_name = 'Участник ' || id`; `sessions` удаляется физически при logout, старые коды помечаются `is_revoked=true`, пятая ошибка устанавливает `blocked_until = текущее UTC-время + 15 минут`.
 
 ## 3. Обязательные транзакции и инварианты
 
