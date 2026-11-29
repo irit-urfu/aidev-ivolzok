@@ -42,3 +42,19 @@
 | Результаты проверок и итоговый PR | QA и интегратор | Владелец продукта, разработчики затронутых блоков |
 
 Правило готовности задачи: выход роли существует по указанному пути, следующий потребитель воспроизвёл проверку, а неизвестные или неподтверждённые решения явно возвращены владельцу, а не выдуманы агентом.
+
+## 4. Команды backend
+
+Требуется .NET SDK 8. В Git Bash SDK может вызываться как `"$HOME/.dotnet/dotnet"`, если каталог пользовательского SDK не добавлен в `PATH`.
+
+```bash
+dotnet restore server/TripSplit.sln
+dotnet build server/TripSplit.sln
+dotnet test server/TripSplit.sln
+```
+
+Тесты изолированы InMemory-провайдером EF Core и mock-адаптерами внешних сервисов; Docker и другие внешние процессы не нужны. API запускается после настройки строки подключения и ключа хеширования через переменные окружения:
+
+```bash
+ConnectionStrings__TripSplit='Host=localhost;Database=tripsplit;Username=postgres' Auth__HashKey='<задать-локально>' dotnet run --project server/TripSplit.Api
+```

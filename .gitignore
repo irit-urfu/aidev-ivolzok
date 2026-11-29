@@ -4,3 +4,8 @@ __pycache__/
 .venv/
 .idea/
 .codeassistant/
+.vs/
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.DotSettings.user
