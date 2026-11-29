@@ -28,7 +28,7 @@ erDiagram
 
 ### users — Пользователь
 - `email varchar(320) NOT NULL` с уникальным индексом по `lower(email)`;
-- `display_name varchar(50) NOT NULL`, по умолчанию `Участник ` + `id` после регистрации;
+- `display_name varchar(250) NOT NULL`, по умолчанию `Участник ` + `id` после регистрации; ёмкость учитывает HTML-экранирование исходного имени длиной до 50 символов;
 - `created_at`, `updated_at` NOT NULL.
 
 ### sessions — Сессия

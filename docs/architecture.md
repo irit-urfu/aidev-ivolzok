@@ -20,7 +20,7 @@ flowchart LR
 
 **Область реализации:** backend-компонент FR-001 — FR-006 из `spec.md` §6.2: выпуск и проверка email-кода, регистрация при первом входе, сессия и выход, чтение и изменение профиля. FR-013 проверяется только как вызов готового контракта присоединения блока B после входа; само присоединение не реализуется. UI, OAuth, поездки, траты, переводы, долги и Outbox не входят.
 
-**Стек:** C#/.NET 8, ASP.NET Core Web API, Entity Framework Core с PostgreSQL 16, xUnit. Для автоматических тестов используются тестовый HTTP-клиент ASP.NET Core и отдельная тестовая БД; email-шлюз заменяется mock-адаптером. Другие библиотеки и сервисы для фичи не требуются.
+**Стек:** C#/.NET 8, ASP.NET Core Web API, Entity Framework Core с PostgreSQL 16, xUnit. Для автоматических тестов используются тестовый HTTP-клиент ASP.NET Core и InMemory-провайдер EF Core; БД, email-шлюз и join заменяются mock-адаптерами. Внешние процессы и контейнеры для тестов не требуются.
 
 **Расположение и слои:**
 - `server/TripSplit.Api/Features/Auth/` — endpoint-ы request-code, verify-code, logout, HTTP-валидация, cookie и CSRF;
