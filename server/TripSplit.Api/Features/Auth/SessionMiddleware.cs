@@ -44,10 +44,12 @@ public sealed class CsrfMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        var protectedRequest = context.Request.Method == HttpMethods.Post
-            && context.Request.Path == "/api/auth/logout"
-            || context.Request.Method == HttpMethods.Put
-            && context.Request.Path == "/api/profile";
+        var isMutation = HttpMethods.IsPost(context.Request.Method)
+            || HttpMethods.IsPut(context.Request.Method)
+            || HttpMethods.IsDelete(context.Request.Method);
+        var isPublicAuth = context.Request.Path == "/api/auth/request-code"
+            || context.Request.Path == "/api/auth/verify-code";
+        var protectedRequest = isMutation && context.Request.Path.StartsWithSegments("/api") && !isPublicAuth;
         if (!protectedRequest)
         {
             await next(context);

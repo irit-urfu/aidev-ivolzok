@@ -17,11 +17,12 @@ builder.Services.AddDbContext<TripsDbContext>(options =>
         ?? throw new InvalidOperationException("ConnectionStrings:TripSplit is not configured")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IEmailSender, UnavailableEmailSender>();
-builder.Services.AddSingleton<IJoinService, UnavailableJoinService>();
-builder.Services.AddSingleton<IInviteTokenGenerator, UnavailableInviteTokenGenerator>();
+builder.Services.AddScoped<IJoinService, TripJoinService>();
+builder.Services.AddSingleton<IInviteTokenGenerator, CryptographicInviteTokenGenerator>();
 builder.Services.AddSingleton<ITripOperations, EmptyTripOperations>();
 builder.Services.AddSingleton<ITripSettlement, SettledTripSettlement>();
-builder.Services.AddSingleton<ITripMutationAccess, PendingTripMutationAccess>();
+builder.Services.AddScoped<TripService>();
+builder.Services.AddScoped<ITripMutationAccess>(provider => provider.GetRequiredService<TripService>());
 builder.Services.AddScoped<AuthService>();
 
 var app = builder.Build();
