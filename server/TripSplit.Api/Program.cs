@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TripSplit.Api;
 using TripSplit.Api.Features.Auth;
 using TripSplit.Api.Features.Invites;
 using TripSplit.Api.Features.Expenses;
@@ -22,7 +23,10 @@ builder.Services.AddDbContext<ExpensesDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TripSplit")
         ?? throw new InvalidOperationException("ConnectionStrings:TripSplit is not configured")));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IEmailSender, UnavailableEmailSender>();
+builder.Services.AddSingleton<SmtpGateway>();
+builder.Services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<SmtpGateway>());
+if (builder.Configuration["Mail:Host"] is not null)
+    builder.Services.AddHostedService<OutboxDelivery>();
 builder.Services.AddScoped<IJoinService, TripJoinService>();
 builder.Services.AddSingleton<IInviteTokenGenerator, CryptographicInviteTokenGenerator>();
 builder.Services.AddScoped<ITripOperations, TripLedger>();
