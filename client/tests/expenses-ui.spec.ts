@@ -38,6 +38,7 @@ test('C UI: чужие действия скрыты и ошибка ленты 
   await page.goto('/trips/7');
   await expect(page.getByRole('button', { name: 'Удалить' })).toHaveCount(0);
   await api(page, 'GET', 'trips/7/feed**', { error: { message: 'network' } }, 500);
+  await page.reload();
   await page.getByRole('button', { name: 'Повторить' }).click();
   await expect(page.getByText('Не удалось загрузить операции')).toBeVisible();
 });
@@ -47,6 +48,7 @@ test('C UI: создаёт трату с остатком и Idempotency-Key', a
   await api(page, 'POST', 'trips/7/expenses', expense, 201);
   await page.goto('/trips/7');
   await page.getByRole('button', { name: '+ Трата' }).click();
+  await expect(page.getByRole('dialog', { name: 'Новая трата' })).toBeVisible();
   await page.getByLabel('Название').fill('Ужин');
   await page.getByLabel('Сумма').fill('100,00');
   await page.getByLabel('Дата').fill('2026-11-02');
