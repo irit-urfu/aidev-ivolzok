@@ -17,7 +17,16 @@ public static class ExpenseEndpoints
 {
     public static void MapExpenseEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/trips/{id:long}/feed", () => Results.NotFound());
+        app.MapGet("/api/trips/{id:long}/feed", async (long id, HttpContext context, FeedService service, string? cursor, int? limit, CancellationToken cancellationToken) =>
+        {
+            var userId = TripEndpoints.CurrentUserId(context);
+            if (userId is null) return Unauthorized();
+            if (limit is < 1 or > 50) return ApiErrors.Create(400, "bad_request", "Некорректный лимит");
+            var result = await service.GetAsync(id, userId.Value, cursor, limit ?? 50, cancellationToken);
+            if (result.BadCursor) return ApiErrors.Create(400, "bad_request", "Некорректный курсор");
+            if (result.Failure is not null) return Error(result.Failure.Value, null);
+            return Results.Ok(new { items = result.Page!.Items, next_cursor = result.Page.NextCursor });
+        });
         app.MapPost("/api/trips/{id:long}/expenses", async (long id, HttpRequest request, ExpenseService service, CancellationToken cancellationToken) =>
         {
             var userId = TripEndpoints.CurrentUserId(request.HttpContext);

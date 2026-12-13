@@ -32,6 +32,12 @@ builder.Services.AddScoped<ITripMutationAccess>(provider => provider.GetRequired
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ExpenseService>();
 builder.Services.AddSingleton<IExpenseEventSink, ContractExpenseEventSink>();
+builder.Services.AddSingleton<ITransferFeedReader, EmptyTransferFeedReader>();
+builder.Services.AddScoped(provider => new FeedService(
+    provider.GetRequiredService<ExpensesDbContext>(),
+    provider.GetRequiredService<ITripMutationAccess>(),
+    provider.GetRequiredService<ITransferFeedReader>(),
+    builder.Configuration["Auth:HashKey"] ?? throw new InvalidOperationException("Auth:HashKey is not configured")));
 
 var app = builder.Build();
 app.UseMiddleware<SessionMiddleware>();
