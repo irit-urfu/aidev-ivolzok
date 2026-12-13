@@ -172,6 +172,11 @@ public sealed class ExpensesTests
         return client.Client.SendAsync(request);
     }
 
-    private sealed record ExpenseResponse(long AmountCents, int Version, SplitResponse[] Splits);
-    private sealed record SplitResponse(long UserId, long ShareAmountCents);
+    private sealed record ExpenseResponse(
+        [property: System.Text.Json.Serialization.JsonPropertyName("amount_cents")] long AmountCents,
+        [property: System.Text.Json.Serialization.JsonPropertyName("version")] int Version,
+        [property: System.Text.Json.Serialization.JsonPropertyName("splits")] SplitResponse[] Splits);
+    private sealed record SplitResponse(
+        [property: System.Text.Json.Serialization.JsonPropertyName("user_id")] long UserId,
+        [property: System.Text.Json.Serialization.JsonPropertyName("share_amount_cents")] long ShareAmountCents);
 }
