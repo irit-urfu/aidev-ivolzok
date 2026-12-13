@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -6,6 +7,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace TripSplit.Infrastructure.Trips.Migrations;
 
+[DbContext(typeof(TripsDbContext))]
+[Migration("20261129180000_InitialTrips")]
 public partial class InitialTrips : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

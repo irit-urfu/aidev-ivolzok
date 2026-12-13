@@ -5,6 +5,7 @@ using TripSplit.Api.Features.Expenses;
 using TripSplit.Api.Features.Profile;
 using TripSplit.Api.Features.Trips;
 using TripSplit.Domain.Auth;
+using TripSplit.Domain.Expenses;
 using TripSplit.Domain.Trips;
 using TripSplit.Infrastructure.Auth;
 using TripSplit.Infrastructure.Expenses;
@@ -30,6 +31,7 @@ builder.Services.AddScoped<TripService>();
 builder.Services.AddScoped<ITripMutationAccess>(provider => provider.GetRequiredService<TripService>());
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ExpenseService>();
+builder.Services.AddSingleton<IExpenseEventSink, ContractExpenseEventSink>();
 
 var app = builder.Build();
 app.UseMiddleware<SessionMiddleware>();

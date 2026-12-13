@@ -43,7 +43,7 @@ public sealed class ExpensesDbContext(DbContextOptions<ExpensesDbContext> option
             entity.Property(item => item.Key).HasColumnName("key");
             entity.Property(item => item.RequestHash).HasColumnName("request_hash");
             entity.Property(item => item.ResponseStatus).HasColumnName("response_status");
-            entity.Property(item => item.ResponseBody).HasColumnName("response_body");
+            entity.Property(item => item.ResponseBody).HasColumnName("response_body").HasColumnType("jsonb");
             entity.Property(item => item.CreatedAt).HasColumnName("created_at");
             entity.Property(item => item.ExpiresAt).HasColumnName("expires_at");
             entity.HasIndex(item => new { item.ActorId, item.Key }).IsUnique();
