@@ -53,6 +53,10 @@ app.MapTripEndpoints();
 app.MapInviteEndpoints();
 app.MapExpenseEndpoints();
 app.MapTransferEndpoints();
+app.MapGet("/healthz", async (AuthDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct)
+        ? Results.Ok(new { status = "ok" })
+        : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 app.Run();
 
 public partial class Program;
