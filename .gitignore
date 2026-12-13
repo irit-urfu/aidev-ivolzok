@@ -8,4 +8,8 @@ __pycache__/
 [Bb]in/
 [Oo]bj/
 TestResults/
+playwright-report/
+test-results/
+.next/
+next-env.d.ts
 *.DotSettings.user
