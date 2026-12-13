@@ -121,3 +121,14 @@ test('D UI: показывает строки долгов и личный ба�
   await expect(page.getByText('Алексей → Иван')).toBeVisible();
   await expect(page.getByText(/Личный баланс/)).toContainText('7,50');
 });
+
+test('изменение траты использует CSRF cookie из контракта API', async ({page,context}) => {
+  await context.addCookies([{name:'tripsplit_csrf',value:'test-csrf',url:'http://127.0.0.1:3000'}]);
+  await mockTrip(page);
+  await api(page,'DELETE','trips/7/expenses/1',{},204);
+  await page.goto('/trips/7');
+  await page.getByRole('button',{name:'Удалить'}).click();
+  const sent=page.waitForRequest('**/api/trips/7/expenses/1');
+  await page.getByRole('dialog').getByRole('button',{name:'Удалить'}).click();
+  expect((await sent).headers()['x-csrf-token']).toBe('test-csrf');
+});
