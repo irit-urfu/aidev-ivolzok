@@ -2,16 +2,35 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { request, Trip } from '@/lib/api/client';
+import { useCallback, useEffect, useState } from 'react';
+import { Expense, FeedItem, request, Trip } from '@/lib/api/client';
 import { BackLink } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { ExpenseFeed } from '@/features/expenses/ExpenseFeed';
+import { ExpenseForm } from '@/features/expenses/ExpenseForm';
 
 export default function TripPage() {
   const id = useParams<{ id: string }>().id;
   const [trip, setTrip] = useState<Trip | null>(null);
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [feedError, setFeedError] = useState('');
+  const [form, setForm] = useState<{ expense?: Expense } | null>(null);
+  const load = useCallback(async () => {
+    setFeedError('');
+    try {
+      const feed = await request<{ items: FeedItem[]; next_cursor: string | null }>(`/trips/${id}/feed?limit=50`);
+      setItems(feed.items); setNextCursor(feed.next_cursor);
+    } catch { setFeedError('Не удалось загрузить операции'); }
+  }, [id]);
   useEffect(() => { request<Trip>(`/trips/${id}`).then(setTrip).catch(cause => setError(cause.message)); }, [id]);
+  useEffect(() => { load(); }, [load]);
+  function saved(expense: Expense) {
+    setItems([...items.filter(item => !(item.kind === 'EXPENSE' && item.id === expense.id)), { kind: 'EXPENSE', id: expense.id, date: expense.date, amount_cents: expense.amount_cents, version: expense.version, permissions: { can_edit: true, can_delete: true }, expense }]);
+    setForm(null);
+  }
   if (error) return <main className="page"><div className="banner danger-banner">{error}</div></main>;
-  if (!trip) return <main className="page"><p>Загружаем поездку</p></main>;
-  return <main className="page"><header className="title-row"><BackLink href="/trips" /><h1>{trip.title}</h1><Link className="icon-link" href={`/trips/${id}/settings`} aria-label="Настройки поездки">Настройки</Link></header><p>{trip.start_date} – {trip.end_date} <span className="badge">{trip.currency}</span></p>{trip.status === 'CLOSED' && <div className="banner closed">Поездка закрыта. Добавление и изменение операций заблокировано</div>}<nav className="tabs"><button className="active">Лента операций</button><button>Баланс и долги</button></nav><div className="banner info">Операций пока нет. Добавьте первую трату или перевод</div>{trip.status === 'ACTIVE' && <div className="action-bar"><button className="primary">+ Трата</button><button className="secondary">+ Перевод</button></div>}</main>;
+  if (!trip) return <main className="page"><p>Загружаем поездку</p><div className="skeleton" /><div className="skeleton" /></main>;
+  return <main className="page"><header className="title-row"><BackLink href="/trips" /><h1>{trip.title}</h1><Link className="icon-button" href={`/trips/${id}/settings`} aria-label="Настройки поездки"><Icon name="settings" size={24} /></Link></header><div className="trip-meta"><span>{trip.start_date} – {trip.end_date}</span><span className="badge">{trip.currency}</span></div>{trip.status === 'CLOSED' && <div className="banner closed">Поездка закрыта. Добавление и изменение операций заблокировано</div>}<nav className="tabs"><button className="active">Лента операций</button><button>Баланс и долги</button></nav>{feedError && <div className="banner danger-banner">Не удалось загрузить операции<button onClick={load}>Повторить</button></div>}<ExpenseFeed trip={trip} items={items} setItems={setItems} nextCursor={nextCursor} onEdit={expense => setForm({ expense })} />{trip.status === 'ACTIVE' && <div className="action-bar"><button className="primary" aria-label="+ Трата" onClick={() => setForm({})}><Icon name="plus" />Трата</button><button className="secondary"><Icon name="plus" />Перевод</button></div>}{form && <ExpenseForm trip={trip} expense={form.expense} onSaved={saved} onCancel={() => setForm(null)} />}</main>;
 }
