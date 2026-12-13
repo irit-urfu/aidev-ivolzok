@@ -40,12 +40,14 @@ public sealed class ExpenseService(
             Splits = ExpenseSplitter.Split(input.AmountCents, input.ParticipantIds!)
                 .Select(share => new ExpenseSplitEntity { UserId = share.UserId, ShareAmountCents = share.AmountCents }).ToList()
         };
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.Expenses.Add(expense);
         await db.SaveChangesAsync(cancellationToken);
         await events.PublishAsync(expense.Id, "EXPENSE_CREATED", cancellationToken);
         var body = JsonSerializer.Serialize(ToResponse(expense));
         db.ExpenseIdempotencyRecords.Add(Idempotency(tripId, userId, key, "POST", input, 201, body, now));
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return new ExpenseResult(expense, null);
     }
 
@@ -74,18 +76,20 @@ public sealed class ExpenseService(
         db.ExpenseSplits.RemoveRange(expense.Splits);
         expense.Splits = ExpenseSplitter.Split(input.AmountCents, input.ParticipantIds!)
             .Select(share => new ExpenseSplitEntity { ExpenseId = expense.Id, UserId = share.UserId, ShareAmountCents = share.AmountCents }).ToList();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await events.PublishAsync(expense.Id, "EXPENSE_UPDATED", cancellationToken);
+            var body = JsonSerializer.Serialize(ToResponse(expense));
+            db.ExpenseIdempotencyRecords.Add(Idempotency(tripId, userId, key, $"PUT:{expenseId}", input, 200, body, expense.UpdatedAt));
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
             return new ExpenseResult(null, ExpenseFailure.Conflict);
         }
-        await events.PublishAsync(expense.Id, "EXPENSE_UPDATED", cancellationToken);
-        var body = JsonSerializer.Serialize(ToResponse(expense));
-        db.ExpenseIdempotencyRecords.Add(Idempotency(tripId, userId, key, $"PUT:{expenseId}", input, 200, body, expense.UpdatedAt));
-        await db.SaveChangesAsync(cancellationToken);
         return new ExpenseResult(expense, null);
     }
 
@@ -98,10 +102,12 @@ public sealed class ExpenseService(
         if (expense.AuthorId != userId) return new ExpenseResult(null, ExpenseFailure.Forbidden);
         if (expense.DeletedAt is null)
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             expense.DeletedAt = timeProvider.GetUtcNow();
             expense.UpdatedAt = expense.DeletedAt.Value;
             await db.SaveChangesAsync(cancellationToken);
             await events.PublishAsync(expense.Id, "EXPENSE_DELETED", cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         return new ExpenseResult(expense, null);
     }

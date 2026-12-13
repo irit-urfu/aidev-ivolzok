@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TripSplit.Infrastructure.Expenses;
+using TripSplit.Domain.Expenses;
 using TripSplit.Infrastructure.Trips;
 using Xunit;
 
@@ -45,6 +46,31 @@ public sealed class FeedTests
         using var secondJson = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
         Assert.Equal(9, secondJson.RootElement.GetProperty("items").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, secondJson.RootElement.GetProperty("next_cursor").ValueKind);
+    }
+
+    [Fact]
+    public async Task Feed_PaginatesOperationsWithSameDateAndIdWithoutSkippingTransfer()
+    {
+        using var fixture = new TripsTestFixture();
+        await fixture.SeedTripAsync(ownerId: 2);
+        await fixture.QueryExpensesAsync(async db =>
+        {
+            db.Expenses.Add(Expense(1, 2));
+            await db.SaveChangesAsync();
+            return true;
+        });
+        fixture.Transfers.Items.Add(new TransferFeedItem(1, 1, 2, 5, new DateOnly(2026, 11, 2), 100, "PENDING", 1, AuthTestFixture.Now, AuthTestFixture.Now));
+        using var client = await fixture.CreateAuthorizedClientAsync(2);
+        var first = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?limit=1", client.Session));
+        using var firstJson = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
+        var cursor = firstJson.RootElement.GetProperty("next_cursor").GetString();
+        Assert.NotNull(cursor);
+        var second = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?cursor={Uri.EscapeDataString(cursor)}", client.Session));
+        using var secondJson = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+        var kinds = firstJson.RootElement.GetProperty("items").EnumerateArray()
+            .Concat(secondJson.RootElement.GetProperty("items").EnumerateArray())
+            .Select(item => item.GetProperty("kind").GetString()).ToArray();
+        Assert.Equal(2, kinds.Distinct().Count());
     }
 
     [Fact]

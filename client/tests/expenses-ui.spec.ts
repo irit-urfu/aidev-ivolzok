@@ -73,6 +73,17 @@ test('C UI: редактирование показывает конфликт �
   await expect(page.getByRole('dialog')).toContainText('Трата была изменена другим участником');
 });
 
+test('C UI: показывает серверную ошибку 422', async ({ page }) => {
+  await mockTrip(page, []);
+  await api(page, 'POST', 'trips/7/expenses', { error: { message: 'Проверьте поля запроса' } }, 422);
+  await page.goto('/trips/7');
+  await page.getByRole('button', { name: '+ Трата' }).click();
+  await page.getByLabel('Название').fill('Ужин');
+  await page.getByLabel('Сумма').fill('100');
+  await page.getByRole('button', { name: 'Сохранить трату' }).click();
+  await expect(page.getByText('Проверьте поля запроса')).toBeVisible();
+});
+
 for (const width of [360, 430]) test(`C UI: мобильная вёрстка ленты ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await mockTrip(page);
@@ -80,4 +91,8 @@ for (const width of [360, 430]) test(`C UI: мобильная вёрстка л
   expect(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth)).toBe(true);
   const sizes = await page.locator('button, a, input, select').evaluateAll(elements => elements.map(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height })));
   for (const size of sizes) { expect(size.width).toBeGreaterThanOrEqual(44); expect(size.height).toBeGreaterThanOrEqual(44); }
+  await page.getByRole('button', { name: '+ Трата' }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth)).toBe(true);
+  const formSizes = await page.getByRole('dialog').locator('button, a, input, select').evaluateAll(elements => elements.map(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height })));
+  for (const size of formSizes) { expect(size.width).toBeGreaterThanOrEqual(44); expect(size.height).toBeGreaterThanOrEqual(44); }
 });

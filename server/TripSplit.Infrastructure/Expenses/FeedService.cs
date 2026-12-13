@@ -18,7 +18,8 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
         if (check == TripMutationAccess.NotFound) return new FeedResult(null, ExpenseFailure.NotFound);
         DateOnly date = default;
         long id = 0;
-        if (cursor is not null && !TryReadCursor(cursor, tripId, out date, out id)) return new FeedResult(null, null, true);
+        string? kind = null;
+        if (cursor is not null && !TryReadCursor(cursor, tripId, out date, out id, out kind)) return new FeedResult(null, null, true);
 
         var expenses = await db.Expenses.AsNoTracking().Include(item => item.Splits)
             .Where(item => item.TripId == tripId && item.DeletedAt == null).ToListAsync(cancellationToken);
@@ -27,13 +28,14 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
         var items = expenses.Select(item => new FeedRow(item.Date, item.Id, "EXPENSE", item))
             .Concat(transferItems.Select(item => new FeedRow(item.Date, item.Id, "TRANSFER", item)))
             .OrderByDescending(item => item.Date).ThenByDescending(item => item.Id).ThenBy(item => item.Kind).ToArray();
-        if (cursor is not null) items = items.Where(item => item.Date < date || item.Date == date && item.Id < id).ToArray();
+        if (cursor is not null) items = items.Where(item => item.Date < date ||
+            item.Date == date && (item.Id < id || item.Id == id && string.CompareOrdinal(item.Kind, kind) > 0)).ToArray();
         var page = items.Take(limit + 1).ToArray();
         var hasNext = page.Length > limit;
         page = page.Take(limit).ToArray();
         var last = page.LastOrDefault();
         return new FeedResult(new FeedPage(page.Select(item => Map(item, userId, canMutate)).ToArray(),
-            hasNext && last is not null ? WriteCursor(tripId, last.Date, last.Id) : null), null);
+            hasNext && last is not null ? WriteCursor(tripId, last.Date, last.Id, last.Kind) : null), null);
     }
 
     private static object Map(FeedRow row, long userId, bool canMutate)
@@ -53,22 +55,24 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
             version = transfer.Version, permissions = new { can_edit = transferAllowed && transfer.Status == "PENDING", can_delete = transferAllowed }, transfer = transferBody };
     }
 
-    private string WriteCursor(long tripId, DateOnly date, long id)
+    private string WriteCursor(long tripId, DateOnly date, long id, string kind)
     {
-        var payload = $"{tripId}:{date:yyyyMMdd}:{id}";
+        var payload = $"{tripId}:{date:yyyyMMdd}:{id}:{kind}";
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(payload + ":" + Sign(payload)));
     }
 
-    private bool TryReadCursor(string cursor, long tripId, out DateOnly date, out long id)
+    private bool TryReadCursor(string cursor, long tripId, out DateOnly date, out long id, out string? kind)
     {
-        date = default; id = 0;
+        date = default; id = 0; kind = null;
         try
         {
             var parts = Encoding.UTF8.GetString(Convert.FromBase64String(cursor)).Split(':');
-            if (parts.Length != 4 || !long.TryParse(parts[0], out var cursorTrip) || cursorTrip != tripId ||
-                !DateOnly.TryParseExact(parts[1], "yyyyMMdd", out date) || !long.TryParse(parts[2], out id)) return false;
-            var payload = $"{parts[0]}:{parts[1]}:{parts[2]}";
-            return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[3]), Encoding.UTF8.GetBytes(Sign(payload)));
+            if (parts.Length != 5 || !long.TryParse(parts[0], out var cursorTrip) || cursorTrip != tripId ||
+                !DateOnly.TryParseExact(parts[1], "yyyyMMdd", out date) || !long.TryParse(parts[2], out id) ||
+                parts[3] is not ("EXPENSE" or "TRANSFER")) return false;
+            kind = parts[3];
+            var payload = $"{parts[0]}:{parts[1]}:{parts[2]}:{parts[3]}";
+            return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[4]), Encoding.UTF8.GetBytes(Sign(payload)));
         }
         catch (FormatException) { return false; }
     }
