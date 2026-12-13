@@ -17,6 +17,7 @@ public static class ExpenseEndpoints
 {
     public static void MapExpenseEndpoints(this WebApplication app)
     {
+        app.MapGet("/api/trips/{id:long}/feed", () => Results.NotFound());
         app.MapPost("/api/trips/{id:long}/expenses", async (long id, HttpRequest request, ExpenseService service, CancellationToken cancellationToken) =>
         {
             var userId = TripEndpoints.CurrentUserId(request.HttpContext);
