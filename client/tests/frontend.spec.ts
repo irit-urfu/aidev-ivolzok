@@ -9,7 +9,7 @@ const trip = {
   ],
 };
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-const api = (page: Page, method: string, path: string, body: unknown, status = 200) => page.route(`**/api/${path}`, route => route.request().method() === method ? json(route, body, status) : route.continue());
+const api = (page: Page, method: string, path: string, body: unknown, status = 200) => page.route(`**/api/${path}`, route => route.request().method() === method ? json(route, body, status) : route.fallback());
 
 test('A UI: валидирует email, показывает лимит и отправляет код', async ({ page }) => {
   await page.goto('/login');
@@ -115,7 +115,7 @@ test('B23: владелец обновляет поездку и ротируе�
   await page.getByRole('button', { name: 'Сохранить изменения' }).click();
   await expect(page.getByText('Изменения сохранены')).toBeVisible();
   await page.getByRole('button', { name: 'Создать ссылку-приглашение' }).click();
-  await expect(page.getByDisplayValue('http://localhost/join/test-invite')).toBeVisible();
+  await expect(page.getByLabel('Ссылка-приглашение')).toHaveValue('http://localhost/join/test-invite');
   await page.getByRole('button', { name: 'Скопировать ссылку' }).click();
   await expect(page.getByText('Ссылка скопирована в буфер обмена')).toBeVisible();
 });
@@ -124,7 +124,7 @@ test('B23: показывает ошибки дат, выхода и закры�
   await api(page, 'GET', 'trips/7', trip);
   await api(page, 'PUT', 'trips/7', { error: { message: 'Новые даты не охватывают существующие операции от 2026-11-08' } }, 422);
   await api(page, 'POST', 'trips/7/leave', { status: 'LEFT', new_owner_id: 5 });
-  await api(page, 'POST', 'trips/7/close', { error: { message: 'Для закрытия поездки все попарные долги должны быть сведены к 0,00 ₽ и подтверждены все переводы' } }, 409);
+  await page.route('**/api/trips/7/close', async route => { await new Promise(resolve => setTimeout(resolve, 250)); return json(route, { error: { message: 'Для закрытия поездки все попарные долги должны быть сведены к 0,00 ₽ и подтверждены все переводы' } }, 409); });
   await page.goto('/trips/7/settings');
   await page.getByRole('button', { name: 'Сохранить изменения' }).click();
   await expect(page.getByText(/Новые даты не охватывают/)).toBeVisible();
