@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TripSplit.Domain.Auth;
+using TripSplit.Domain.Expenses;
 using TripSplit.Domain.Trips;
 using TripSplit.Infrastructure.Auth;
 using TripSplit.Infrastructure.Expenses;
@@ -24,6 +25,7 @@ public sealed class TripsTestFixture : WebApplicationFactory<Program>
     public MockTripSettlement Settlement { get; } = new();
     public MockInviteTokenGenerator Tokens { get; } = new();
     public MockEmailSender Email { get; } = new();
+    public MockTransferFeedReader Transfers { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -46,6 +48,8 @@ public sealed class TripsTestFixture : WebApplicationFactory<Program>
             services.AddDbContext<ExpensesDbContext>(options => options
                 .UseInMemoryDatabase(_databaseName)
                 .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            services.RemoveAll<ITransferFeedReader>();
+            services.AddSingleton<ITransferFeedReader>(Transfers);
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FixedTimeProvider(AuthTestFixture.Now));
             services.RemoveAll<IEmailSender>();
@@ -283,6 +287,13 @@ public sealed class MockInviteTokenGenerator : IInviteTokenGenerator
     private readonly Queue<string> _tokens = new(["test-invite-one", "test-invite-two"]);
 
     public string Generate() => _tokens.Dequeue();
+}
+
+public sealed class MockTransferFeedReader : ITransferFeedReader
+{
+    public List<TransferFeedItem> Items { get; } = [];
+    public Task<IReadOnlyList<TransferFeedItem>> ListAsync(long tripId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<TransferFeedItem>>(Items.Where(item => item.TripId == tripId).ToArray());
 }
 
 public sealed class TripsContractTests
