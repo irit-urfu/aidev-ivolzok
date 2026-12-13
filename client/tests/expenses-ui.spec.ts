@@ -96,3 +96,28 @@ for (const width of [360, 430]) test(`C UI: мобильная вёрстка л
   const formSizes = await page.getByRole('dialog').locator('button, a, input, select').evaluateAll(elements => elements.map(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height })));
   for (const size of formSizes) { expect(size.width).toBeGreaterThanOrEqual(44); expect(size.height).toBeGreaterThanOrEqual(44); }
 });
+
+test('D UI: проверяет получателя, сумму в копейках и предупреждение о платеже', async ({page}) => {
+  await mockTrip(page, []);
+  await api(page, 'GET', 'profile', { id: 2, display_name: 'Иван' });
+  await api(page, 'POST', 'trips/7/transfers', { id: 1 }, 201);
+  await page.goto('/trips/7');
+  await page.getByRole('button', {name:'Перевод', exact:true}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('банк');
+  await dialog.getByLabel('Получатель').selectOption('5');
+  await dialog.getByLabel('Сумма').fill('0.01');
+  const sent = page.waitForRequest('**/api/trips/7/transfers');
+  await dialog.getByRole('button', {name:'Сохранить перевод'}).click();
+  expect((await sent).postDataJSON()).toMatchObject({ receiver_id:5, amount_cents:1 });
+  await expect(dialog).toHaveCount(0);
+});
+
+test('D UI: показывает строки долгов и личный баланс', async ({page}) => {
+  await mockTrip(page, []);
+  await api(page, 'GET', 'trips/7/debts**', {items:[{debtor_id:5,debtor_name:'Алексей',creditor_id:2,creditor_name:'Иван',amount_cents:750}],personal_balance_cents:750});
+  await page.goto('/trips/7');
+  await page.getByRole('button',{name:'Баланс и долги'}).click();
+  await expect(page.getByText('Алексей → Иван')).toBeVisible();
+  await expect(page.getByText(/Личный баланс/)).toContainText('7,50');
+});
