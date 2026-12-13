@@ -4,6 +4,7 @@ namespace TripSplit.Infrastructure.Expenses;
 
 public sealed class ExpensesDbContext(DbContextOptions<ExpensesDbContext> options) : DbContext(options)
 {
+    public DbSet<TransferEntity> Transfers => Set<TransferEntity>();
     public DbSet<ExpenseEntity> Expenses => Set<ExpenseEntity>();
     public DbSet<ExpenseSplitEntity> ExpenseSplits => Set<ExpenseSplitEntity>();
     public DbSet<ExpenseIdempotencyEntity> ExpenseIdempotencyRecords => Set<ExpenseIdempotencyEntity>();
@@ -50,3 +51,4 @@ public sealed class ExpensesDbContext(DbContextOptions<ExpensesDbContext> option
         });
     }
 }
+
