@@ -89,6 +89,8 @@ public static class TransferEndpoints
         try
         {
             await db.SaveChangesAsync(ct);
+            if (!transferId.HasValue)
+                db.OutboxEvents.Add(OutboxEvent.Create(id,"TRANSFER_CREATED",transfer.Id,transfer.ReceiverId,now));
             var body = JsonSerializer.Serialize(View(transfer));
             var status = transferId.HasValue ? 200 : 201;
             if (record == null)
@@ -117,6 +119,7 @@ public static class TransferEndpoints
         if (transfer.ReceiverId != Actor(ctx)) return Forbidden();
         if (transfer.Status != "PENDING" || transfer.Version != input.version) return Conflict();
         if (input.decision is not ("CONFIRMED" or "REJECTED")) return Invalid("decision");
+        db.OutboxEvents.Add(OutboxEvent.Create(id,"TRANSFER_"+input.decision,transfer.Id,transfer.SenderId,clock.GetUtcNow()));
         transfer.Status=input.decision;
         transfer.UpdatedAt=clock.GetUtcNow();
         transfer.Version++;
@@ -132,6 +135,7 @@ public static class TransferEndpoints
         if (transfer == null) return Missing();
         if (transfer.SenderId != Actor(ctx)) return Forbidden();
         if (transfer.DeletedAt.HasValue) return Results.NoContent();
+        db.OutboxEvents.Add(OutboxEvent.Create(id,"TRANSFER_DELETED",transfer.Id,transfer.ReceiverId,clock.GetUtcNow()));
         transfer.DeletedAt=transfer.UpdatedAt=clock.GetUtcNow();
         transfer.Version++;
         try { await db.SaveChangesAsync(ct); }

@@ -32,7 +32,7 @@ builder.Services.AddScoped<ITripMutationAccess>(provider => provider.GetRequired
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ExpenseService>();
 builder.Services.AddScoped<TripLedger>();
-builder.Services.AddSingleton<IExpenseEventSink, ContractExpenseEventSink>();
+builder.Services.AddScoped<IExpenseEventSink, ExpenseEventSink>();
 builder.Services.AddScoped<ITransferFeedReader, TripLedger>();
 builder.Services.AddScoped(provider => new FeedService(
     provider.GetRequiredService<ExpensesDbContext>(),
