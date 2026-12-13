@@ -8,8 +8,10 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TripSplit.Domain.Auth;
+using TripSplit.Domain.Expenses;
 using TripSplit.Domain.Trips;
 using TripSplit.Infrastructure.Auth;
+using TripSplit.Infrastructure.Expenses;
 using TripSplit.Infrastructure.Trips;
 using Xunit;
 
@@ -23,6 +25,7 @@ public sealed class TripsTestFixture : WebApplicationFactory<Program>
     public MockTripSettlement Settlement { get; } = new();
     public MockInviteTokenGenerator Tokens { get; } = new();
     public MockEmailSender Email { get; } = new();
+    public MockTransferFeedReader Transfers { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -40,6 +43,13 @@ public sealed class TripsTestFixture : WebApplicationFactory<Program>
             services.AddDbContext<TripsDbContext>(options => options
                 .UseInMemoryDatabase(_databaseName)
                 .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            services.RemoveAll(typeof(DbContextOptions<ExpensesDbContext>));
+            services.RemoveAll<ExpensesDbContext>();
+            services.AddDbContext<ExpensesDbContext>(options => options
+                .UseInMemoryDatabase(_databaseName)
+                .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            services.RemoveAll<ITransferFeedReader>();
+            services.AddSingleton<ITransferFeedReader>(Transfers);
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FixedTimeProvider(AuthTestFixture.Now));
             services.RemoveAll<IEmailSender>();
@@ -212,6 +222,12 @@ public sealed class TripsTestFixture : WebApplicationFactory<Program>
     }
 
     public Task<T> QueryTripsAsync<T>(Func<TripsDbContext, Task<T>> query) => UsingTripsDbAsync(query);
+    public async Task<T> QueryExpensesAsync<T>(Func<ExpensesDbContext, Task<T>> query)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<ExpensesDbContext>());
+    }
+
     public Task UsingTripsDbAsync(Func<TripsDbContext, Task> action) => UsingTripsDbAsync(async db =>
     {
         await action(db);
@@ -271,6 +287,13 @@ public sealed class MockInviteTokenGenerator : IInviteTokenGenerator
     private readonly Queue<string> _tokens = new(["test-invite-one", "test-invite-two"]);
 
     public string Generate() => _tokens.Dequeue();
+}
+
+public sealed class MockTransferFeedReader : ITransferFeedReader
+{
+    public List<TransferFeedItem> Items { get; } = [];
+    public Task<IReadOnlyList<TransferFeedItem>> ListAsync(long tripId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<TransferFeedItem>>(Items.Where(item => item.TripId == tripId).ToArray());
 }
 
 public sealed class TripsContractTests
