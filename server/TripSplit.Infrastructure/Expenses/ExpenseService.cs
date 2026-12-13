@@ -64,6 +64,7 @@ public sealed class ExpenseService(
         var validation = await ValidateAsync(tripId, input, cancellationToken);
         if (validation is not null) return validation;
 
+        db.Entry(expense).Property(item => item.Version).OriginalValue = expense.Version;
         expense.Title = input.Title!.Trim();
         expense.Date = DateOnly.Parse(input.Date!);
         expense.AmountCents = input.AmountCents;
@@ -73,7 +74,14 @@ public sealed class ExpenseService(
         db.ExpenseSplits.RemoveRange(expense.Splits);
         expense.Splits = ExpenseSplitter.Split(input.AmountCents, input.ParticipantIds!)
             .Select(share => new ExpenseSplitEntity { ExpenseId = expense.Id, UserId = share.UserId, ShareAmountCents = share.AmountCents }).ToList();
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new ExpenseResult(null, ExpenseFailure.Conflict);
+        }
         await events.PublishAsync(expense.Id, "EXPENSE_UPDATED", cancellationToken);
         var body = JsonSerializer.Serialize(ToResponse(expense));
         db.ExpenseIdempotencyRecords.Add(Idempotency(tripId, userId, key, $"PUT:{expenseId}", input, 200, body, expense.UpdatedAt));

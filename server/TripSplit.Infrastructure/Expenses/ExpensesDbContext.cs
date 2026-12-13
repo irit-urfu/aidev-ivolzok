@@ -20,7 +20,7 @@ public sealed class ExpensesDbContext(DbContextOptions<ExpensesDbContext> option
             entity.Property(item => item.Title).HasColumnName("title").HasMaxLength(100);
             entity.Property(item => item.Date).HasColumnName("date");
             entity.Property(item => item.AmountCents).HasColumnName("amount_cents");
-            entity.Property(item => item.Version).HasColumnName("version");
+            entity.Property(item => item.Version).HasColumnName("version").IsConcurrencyToken();
             entity.Property(item => item.CreatedAt).HasColumnName("created_at");
             entity.Property(item => item.UpdatedAt).HasColumnName("updated_at");
             entity.Property(item => item.DeletedAt).HasColumnName("deleted_at");
