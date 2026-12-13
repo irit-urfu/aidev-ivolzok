@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TripSplit.Domain.Auth;
 using TripSplit.Domain.Trips;
 using TripSplit.Infrastructure.Auth;
+using TripSplit.Infrastructure.Expenses;
 using TripSplit.Infrastructure.Trips;
 using Xunit;
 
@@ -38,6 +39,11 @@ public sealed class TripsTestFixture : WebApplicationFactory<Program>
             services.RemoveAll(typeof(DbContextOptions<TripsDbContext>));
             services.RemoveAll<TripsDbContext>();
             services.AddDbContext<TripsDbContext>(options => options
+                .UseInMemoryDatabase(_databaseName)
+                .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            services.RemoveAll(typeof(DbContextOptions<ExpensesDbContext>));
+            services.RemoveAll<ExpensesDbContext>();
+            services.AddDbContext<ExpensesDbContext>(options => options
                 .UseInMemoryDatabase(_databaseName)
                 .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
             services.RemoveAll<TimeProvider>();
@@ -212,6 +218,12 @@ public sealed class TripsTestFixture : WebApplicationFactory<Program>
     }
 
     public Task<T> QueryTripsAsync<T>(Func<TripsDbContext, Task<T>> query) => UsingTripsDbAsync(query);
+    public async Task<T> QueryExpensesAsync<T>(Func<ExpensesDbContext, Task<T>> query)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<ExpensesDbContext>());
+    }
+
     public Task UsingTripsDbAsync(Func<TripsDbContext, Task> action) => UsingTripsDbAsync(async db =>
     {
         await action(db);
