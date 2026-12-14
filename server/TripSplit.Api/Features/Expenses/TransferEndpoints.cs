@@ -65,6 +65,14 @@ public static class TransferEndpoints
         var now = clock.GetUtcNow();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"transfer:{id}:{transferId}:{JsonSerializer.Serialize(input)}")));
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (db.Database.IsNpgsql())
+        {
+            // Serialize requests for the same actor and key before checking for a replay.
+            var lockName = $"{actor}:{key:D}";
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({lockName}, 0))", ct);
+        }
         var record = await db.ExpenseIdempotencyRecords.SingleOrDefaultAsync(r => r.ActorId == actor && r.Key == key, ct);
         if (record != null && record.ExpiresAt > now)
             return record.RequestHash == hash ? Results.Text(record.ResponseBody,"application/json",statusCode:record.ResponseStatus)
@@ -85,7 +93,7 @@ public static class TransferEndpoints
         transfer.UpdatedAt=now;
         if (transferId.HasValue) transfer.Version++;
         else db.Transfers.Add(transfer);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
         try
         {
             await db.SaveChangesAsync(ct);
