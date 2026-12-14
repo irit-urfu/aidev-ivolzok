@@ -40,11 +40,13 @@ public sealed class TransferJourneyTests
         Assert.Equal(HttpStatusCode.Conflict, (await Send(sender, HttpMethod.Put, url, update)).StatusCode);
         var choice = new { decision, version = 2 };
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(sender, HttpMethod.Post, url + "/decision", choice)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(receiver, HttpMethod.Post, url + "/decision", choice)).StatusCode);
+        var decided = await Send(receiver, HttpMethod.Post, url + "/decision", choice);
+        Assert.Equal(HttpStatusCode.OK, decided.StatusCode);
+        var current = await decided.Content.ReadFromJsonAsync<JsonElement>();
         var debts = await Send(sender, HttpMethod.Get, "/api/trips/1/debts?filter=my");
         debts.EnsureSuccessStatusCode();
         Assert.Equal(expected, (await debts.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("personal_balance_cents").GetInt64());
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(sender, HttpMethod.Put, url, update)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(sender, HttpMethod.Put, url, new { receiver_id = 2, amount_cents = 999, date = "2026-11-10", version = current.GetProperty("version").GetInt32() })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(sender, HttpMethod.Delete, url)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(sender, HttpMethod.Delete, url)).StatusCode);
     }
