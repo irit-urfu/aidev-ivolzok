@@ -21,8 +21,11 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
         string? kind = null;
         if (cursor is not null && !TryReadCursor(cursor, tripId, out date, out id, out kind)) return new FeedResult(null, null, true);
 
-        var expenses = await db.Expenses.AsNoTracking().Include(item => item.Splits)
-            .Where(item => item.TripId == tripId && item.DeletedAt == null).ToListAsync(cancellationToken);
+        var query = db.Expenses.AsNoTracking().Where(e => e.TripId == tripId && e.DeletedAt == null);
+        if (cursor is not null)
+            query = query.Where(e => e.Date < date || e.Date == date && e.Id < id);
+        var expenses = await query.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id)
+            .Take(limit + 1).Include(e => e.Splits).ToListAsync(cancellationToken);
         var transferItems = await transfers.ListAsync(tripId, cancellationToken);
         var canMutate = check == TripMutationAccess.Allowed;
         var items = expenses.Select(item => new FeedRow(item.Date, item.Id, "EXPENSE", item))

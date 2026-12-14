@@ -15,7 +15,10 @@ public sealed class TripLedger(ExpensesDbContext db) : ITripOperations, ITripSet
     public async Task<Debt[]> DebtsAsync(long tripId, CancellationToken ct)
     {
         var shares = await Expenses(tripId).Join(db.ExpenseSplits, e => e.Id, s => s.ExpenseId, (e,s) =>
-            new Debt(s.UserId, e.PayerId, s.ShareAmountCents)).ToListAsync(ct);
+            new { s.UserId, e.PayerId, s.ShareAmountCents })
+            .GroupBy(s => new { s.UserId, s.PayerId })
+            .Select(g => new Debt(g.Key.UserId, g.Key.PayerId, g.Sum(s => s.ShareAmountCents)))
+            .ToListAsync(ct);
         var payments = await Transfers(tripId).Where(t => t.Status == "CONFIRMED")
             .Select(t => new Debt(t.SenderId, t.ReceiverId, t.AmountCents)).ToListAsync(ct);
         return PairDebt.Calculate(shares, payments);
