@@ -1,3 +1,64 @@
+# СплитПоездка
+
+Участники поездки делят расходы в одной валюте, отмечают переводы и видят, кто кому должен. Деньги участники переводят через свой банк. В приложении получатель подтверждает факт перевода.
+
+## Локальный запуск в Windows
+
+Потребуются .NET SDK 8, Node.js с npm, PostgreSQL и тестовый SMTP-сервер. Команды выполняются в PowerShell из корня клона. Ниже выбран локальный PostgreSQL и Mailpit. Для Mailpit с установленным Docker можно выполнить:
+
+```powershell
+docker run --rm --name tripsplit-mail -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
+```
+
+Создайте пустую тестовую БД. Настройте доступ к локальному PostgreSQL через pgpass или другой принятый у вас способ. Для примера используется пользователь postgres. Если инструменты PostgreSQL отсутствуют в PATH, используйте полный путь к createdb.exe.
+
+```powershell
+createdb -h localhost -U postgres tripsplit_lab10
+$env:ConnectionStrings__TripSplit = 'Host=localhost;Database=tripsplit_lab10;Username=postgres'
+$env:Auth__HashKey = [guid]::NewGuid().ToString('N')
+$env:Mail__Host = '127.0.0.1'
+$env:Mail__Port = '1025'
+$env:Mail__From = 'demo@example.test'
+$env:Mail__Tls = 'false'
+dotnet tool install --global dotnet-ef --version 8.0.11
+dotnet build server/TripSplit.sln
+foreach ($ctx in 'AuthDbContext','TripsDbContext','ExpensesDbContext') {
+    dotnet ef database update --context $ctx --project server/TripSplit.Infrastructure --startup-project server/TripSplit.Api --no-build
+    if ($LASTEXITCODE) { throw "Миграция $ctx не выполнена" }
+}
+dotnet run --no-build --project server/TripSplit.Api --urls http://127.0.0.1:5080
+```
+
+Установка dotnet-ef нужна один раз. В другом терминале из корня проекта:
+
+```powershell
+cd client
+npm ci
+npm run dev
+```
+
+Откройте [клиент на localhost](http://localhost:3000), [тестовый почтовый ящик](http://localhost:8025) и [проверку API и БД](http://127.0.0.1:5080/healthz). Клиент проксирует запросы к API. Для другого адреса задайте TRIPSPLIT_API_URL до запуска клиента.
+
+## Маршрут демонстрации
+
+1. Войдите как alice@example.test с кодом из тестового почтового ящика. В профиле задайте имя Алиса. Создайте поездку в RUB с датами, включающими день демонстрации.
+2. Создайте приглашение. Откройте его в отдельном профиле браузера и войдите как bob@example.test. Проверьте двух участников поездки.
+3. От имени Алисы добавьте трату 200 ₽ на двоих. В балансе Боб должен Алисе 100 ₽.
+4. От имени Боба зафиксируйте перевод Алисе на 100 ₽. Проверьте статус ожидания и прежний долг. От имени Алисы подтвердите перевод. В ленте останутся обе операции, а долг обнулится.
+5. Закройте поездку и проверьте доступность истории. В тестовой почте проверьте уведомления.
+
+## Проверки и ограничения
+
+```powershell
+dotnet test server/TripSplit.sln
+cd client
+npm ci
+npm run test:install
+npm test
+npm run build
+```
+
+Серверные тесты используют EF InMemory, браузерные — преимущественно тестовые ответы API. Сквозная проверка API, PostgreSQL и SMTP описана в [отчёте](lab/lab10/report.md). Нагрузочные пороги на локальном стенде превышены. Облачное восстановление и месячная доступность требуют отдельной проверки. См. [матрицу обязательных требований](docs/completeness.md).
 # Разработка с помощью ИИ
 **Преподаватель:** Шадрин Денис Борисович · ИРИТ-РТФ УрФУ · 2026/27, осенний семестр
 
@@ -36,3 +97,4 @@
 
 ## Как выполнять и сдавать
 Ветка `labN` → коммиты → Pull request в `main`, номер задачи указывать не нужно. Сдано в срок, если PR открыт до срока (время GitHub). Подробно — https://ai-info.ru
+

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TripSplit.Api;
 using TripSplit.Api.Features.Auth;
 using TripSplit.Api.Features.Invites;
 using TripSplit.Api.Features.Expenses;
@@ -22,17 +23,21 @@ builder.Services.AddDbContext<ExpensesDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TripSplit")
         ?? throw new InvalidOperationException("ConnectionStrings:TripSplit is not configured")));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IEmailSender, UnavailableEmailSender>();
+builder.Services.AddSingleton<SmtpGateway>();
+builder.Services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<SmtpGateway>());
+if (builder.Configuration["Mail:Host"] is not null)
+    builder.Services.AddHostedService<OutboxDelivery>();
 builder.Services.AddScoped<IJoinService, TripJoinService>();
 builder.Services.AddSingleton<IInviteTokenGenerator, CryptographicInviteTokenGenerator>();
-builder.Services.AddSingleton<ITripOperations, EmptyTripOperations>();
-builder.Services.AddSingleton<ITripSettlement, SettledTripSettlement>();
+builder.Services.AddScoped<ITripOperations, TripLedger>();
+builder.Services.AddScoped<ITripSettlement, TripLedger>();
 builder.Services.AddScoped<TripService>();
 builder.Services.AddScoped<ITripMutationAccess>(provider => provider.GetRequiredService<TripService>());
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ExpenseService>();
-builder.Services.AddSingleton<IExpenseEventSink, ContractExpenseEventSink>();
-builder.Services.AddSingleton<ITransferFeedReader, EmptyTransferFeedReader>();
+builder.Services.AddScoped<TripLedger>();
+builder.Services.AddScoped<IExpenseEventSink, ExpenseEventSink>();
+builder.Services.AddScoped<ITransferFeedReader, TripLedger>();
 builder.Services.AddScoped(provider => new FeedService(
     provider.GetRequiredService<ExpensesDbContext>(),
     provider.GetRequiredService<ITripMutationAccess>(),
@@ -47,6 +52,12 @@ app.MapProfileEndpoints();
 app.MapTripEndpoints();
 app.MapInviteEndpoints();
 app.MapExpenseEndpoints();
+app.MapTransferEndpoints();
+app.MapGet("/healthz", async (AuthDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct)
+        ? Results.Ok(new { status = "ok" })
+        : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 app.Run();
 
 public partial class Program;
+

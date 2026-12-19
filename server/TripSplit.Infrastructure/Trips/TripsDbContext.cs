@@ -11,6 +11,8 @@ public sealed class TripsDbContext(DbContextOptions<TripsDbContext> options) : D
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        AuthDbContext.ConfigureUsers(modelBuilder);
+        modelBuilder.Entity<UserEntity>().ToTable("users", table => table.ExcludeFromMigrations());
         modelBuilder.Entity<TripEntity>(entity =>
         {
             entity.ToTable("trips");

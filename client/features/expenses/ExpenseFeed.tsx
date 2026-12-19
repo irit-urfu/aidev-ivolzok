@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { ApiError, Expense, FeedItem, request, Trip } from '@/lib/api/client';
 import { Icon } from '@/components/Icon';
 
-export function ExpenseFeed({ trip, items, setItems, nextCursor, onEdit }: {
+export function ExpenseFeed({ trip, items, setItems, nextCursor, onEdit, actor, onTransfer, reload }: {
+  actor?: number; onTransfer: (item: FeedItem) => void; reload: () => void;
   trip: Trip; items: FeedItem[]; setItems: (items: FeedItem[]) => void; nextCursor: string | null; onEdit: (expense: Expense) => void;
 }) {
   const [deleting, setDeleting] = useState<FeedItem | null>(null);
@@ -15,8 +16,8 @@ export function ExpenseFeed({ trip, items, setItems, nextCursor, onEdit }: {
   async function remove() {
     if (!deleting) return;
     try {
-      await request<void>(`/trips/${trip.id}/expenses/${deleting.id}`, { method: 'DELETE' });
-      setItems(items.filter(item => !(item.kind === 'EXPENSE' && item.id === deleting.id)));
+      await request<void>(`/trips/${trip.id}/${deleting.kind === 'EXPENSE' ? 'expenses' : 'transfers'}/${deleting.id}`, { method: 'DELETE' });
+      setItems(items.filter(item => !(item.kind === deleting.kind && item.id === deleting.id)));
       setDeleting(null);
     } catch (cause) { setError((cause as ApiError).message); }
   }
@@ -35,7 +36,12 @@ export function ExpenseFeed({ trip, items, setItems, nextCursor, onEdit }: {
         <div className="operation-heading"><span className="operation-icon"><Icon name={item.kind === 'EXPENSE' ? 'receipt' : 'transfer'} /></span><div>{item.kind === 'EXPENSE' ? <h2>{item.expense?.title}</h2> : <h2>{names.get(item.transfer?.sender_id ?? 0)} → {names.get(item.transfer?.receiver_id ?? 0)}</h2>}<p>{formatDate(item.date)}</p></div><strong>{formatMoney(item.amount_cents)} {trip.currency}</strong></div>
         {item.kind === 'EXPENSE' && item.expense && <p className="operation-meta">Оплатил: {names.get(item.expense.payer_id)} · Участников: {item.expense.participant_ids.length}</p>}
         {item.transfer && <span className={`badge status-${item.transfer.status.toLowerCase()}`}>{({ PENDING: 'Ожидает подтверждения', CONFIRMED: 'Подтверждён', REJECTED: 'Отклонён' })[item.transfer.status]}</span>}
-        {(item.permissions.can_edit || item.permissions.can_delete) && <div className="operation-actions">{item.permissions.can_edit && <button className="icon-button secondary" aria-label="Редактировать" onClick={() => item.expense && onEdit(item.expense)}><Icon name="pencil" /></button>}{item.permissions.can_delete && <button className="icon-button danger" aria-label="Удалить" onClick={() => setDeleting(item)}><Icon name="trash" /></button>}</div>}
+        {trip.status === 'ACTIVE' && item.transfer?.status === 'PENDING' && item.transfer.receiver_id === actor &&
+          ['CONFIRMED','REJECTED'].map(decision => <button key={decision} onClick={async () => {
+            try { await request(`/trips/${trip.id}/transfers/${item.id}/decision`, {method:'POST',body:JSON.stringify({decision,version:item.version})}); reload(); }
+            catch (e) {setError((e as ApiError).message);}
+          }}>{decision === 'CONFIRMED' ? 'Подтвердить' : 'Отклонить'}</button>)}
+        {(item.permissions.can_edit || item.permissions.can_delete) && <div className="operation-actions">{item.permissions.can_edit && <button className="icon-button secondary" aria-label="Редактировать" onClick={() => item.expense ? onEdit(item.expense) : onTransfer(item)}><Icon name="pencil" /></button>}{item.permissions.can_delete && <button className="icon-button danger" aria-label="Удалить" onClick={() => setDeleting(item)}><Icon name="trash" /></button>}</div>}
       </article>)}</div>}
     {loadingMore && <p>Загружаем следующие операции</p>}
     {cursor && <button className="secondary" onClick={more}>Загрузить ещё</button>}

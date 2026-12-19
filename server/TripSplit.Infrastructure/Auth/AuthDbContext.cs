@@ -11,15 +11,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<UserEntity>(entity =>
-        {
-            entity.ToTable("users");
-            entity.Property(user => user.Id).HasColumnName("id").UseIdentityByDefaultColumn();
-            entity.Property(user => user.Email).HasColumnName("email").HasMaxLength(320).IsRequired();
-            entity.Property(user => user.DisplayName).HasColumnName("display_name").HasMaxLength(250).IsRequired();
-            entity.Property(user => user.CreatedAt).HasColumnName("created_at");
-            entity.Property(user => user.UpdatedAt).HasColumnName("updated_at");
-        });
+        ConfigureUsers(modelBuilder);
 
         modelBuilder.Entity<SessionEntity>(entity =>
         {
@@ -55,6 +47,18 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
             entity.Property(limit => limit.WindowStartedAt).HasColumnName("window_started_at");
             entity.Property(limit => limit.RequestCount).HasColumnName("request_count");
             entity.Property(limit => limit.LastRequestAt).HasColumnName("last_request_at");
+        });
+    }
+    internal static void ConfigureUsers(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<UserEntity>(entity =>
+        {
+            entity.ToTable("users");
+            entity.Property(user => user.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+            entity.Property(user => user.Email).HasColumnName("email").HasMaxLength(320).IsRequired();
+            entity.Property(user => user.DisplayName).HasColumnName("display_name").HasMaxLength(250).IsRequired();
+            entity.Property(user => user.CreatedAt).HasColumnName("created_at");
+            entity.Property(user => user.UpdatedAt).HasColumnName("updated_at");
         });
     }
 }

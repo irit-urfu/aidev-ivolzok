@@ -20,7 +20,7 @@ export type ApiError = { message: string; status: number };
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
-  const csrf = typeof document === 'undefined' ? undefined : document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.split('=')[1];
+  const csrf = typeof document === 'undefined' ? undefined : document.cookie.split('; ').find(value => value.startsWith('tripsplit_csrf='))?.split('=')[1];
   const response = await fetch(`/api${path}`, {
     ...options,
     credentials: 'include',
