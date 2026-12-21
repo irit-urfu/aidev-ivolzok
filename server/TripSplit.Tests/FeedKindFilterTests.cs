@@ -1,5 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TripSplit.Domain.Expenses;
 using TripSplit.Domain.Trips;
 using TripSplit.Infrastructure.Expenses;
@@ -65,6 +69,44 @@ public sealed class FeedKindFilterTests
     }
 
     [Fact]
+    public async Task P1_KindExpenseDoesNotQueryTransferReader()
+    {
+        var reader = new CountingTransferFeedReader([
+            new TransferFeedItem(101, 1, 2, 5, new DateOnly(2026, 11, 2), 500, "PENDING", 1, AuthTestFixture.Now, AuthTestFixture.Now)
+        ]);
+        using var baseFixture = new TripsTestFixture();
+        using var factory = baseFixture.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<ITransferFeedReader>();
+            services.AddSingleton<ITransferFeedReader>(reader);
+        }));
+
+        await baseFixture.SeedTripAsync(id: 1, ownerId: 2);
+        await baseFixture.SeedMemberAsync(1, 5);
+        await baseFixture.QueryExpensesAsync(async db =>
+        {
+            db.Expenses.Add(CreateExpense(1, 2, "Только трата", new DateOnly(2026, 11, 2)));
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var (session, csrf) = await baseFixture.SeedSessionAsync(2);
+        using var rawClient = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = false,
+            BaseAddress = new Uri("https://localhost")
+        });
+        using var client = new AuthorizedApiClient(rawClient, session, csrf);
+
+        using var expenseDoc = await GetFeedJsonAsync(client, "/api/trips/1/feed?kind=EXPENSE");
+        var items = expenseDoc.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Single(items);
+        Assert.Equal("EXPENSE", items[0].GetProperty("kind").GetString());
+        Assert.Equal(0, reader.Calls);
+    }
+
+    [Fact]
     public async Task P2_PaginatesFilteredFeedWithLimit2AcrossMixedOperations()
     {
         using var fixture = new TripsTestFixture();
@@ -111,6 +153,7 @@ public sealed class FeedKindFilterTests
         var allPages = await CollectAllPagesAsync(client, "/api/trips/1/feed", null, 2);
         Assert.Equal([2, 2, 2, 2, 2], allPages.PageSizes);
         Assert.Equal(10, allPages.Items.Select(x => (x.Kind, x.Id)).Distinct().Count());
+        AssertDescendingOrder(allPages.Items);
     }
 
     [Fact]
@@ -322,6 +365,7 @@ public sealed class FeedKindFilterTests
         using var anonymous = fixture.CreateApiClient();
         using var nonMember = await fixture.CreateAuthorizedClientAsync(20);
         using var member = await fixture.CreateAuthorizedClientAsync(2);
+        using var otherMember = await fixture.CreateAuthorizedClientAsync(5);
 
         foreach (var kind in new[] { "EXPENSE", "TRANSFER" })
         {
@@ -336,6 +380,20 @@ public sealed class FeedKindFilterTests
             var notFound = await member.Client.SendAsync(
                 TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/999/feed?kind={kind}", member.Session));
             Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+
+            using var activeAuthorDoc = await GetFeedJsonAsync(member, $"/api/trips/1/feed?kind={kind}");
+            var activeAuthorItems = activeAuthorDoc.RootElement.GetProperty("items").EnumerateArray().ToArray();
+            Assert.Single(activeAuthorItems);
+            var activeAuthorPerms = activeAuthorItems[0].GetProperty("permissions");
+            Assert.True(activeAuthorPerms.GetProperty("can_edit").GetBoolean());
+            Assert.True(activeAuthorPerms.GetProperty("can_delete").GetBoolean());
+
+            using var activeOtherDoc = await GetFeedJsonAsync(otherMember, $"/api/trips/1/feed?kind={kind}");
+            var activeOtherItems = activeOtherDoc.RootElement.GetProperty("items").EnumerateArray().ToArray();
+            Assert.Single(activeOtherItems);
+            var activeOtherPerms = activeOtherItems[0].GetProperty("permissions");
+            Assert.False(activeOtherPerms.GetProperty("can_edit").GetBoolean());
+            Assert.False(activeOtherPerms.GetProperty("can_delete").GetBoolean());
 
             using var closedDoc = await GetFeedJsonAsync(member, $"/api/trips/2/feed?kind={kind}");
             var items = closedDoc.RootElement.GetProperty("items").EnumerateArray().ToArray();
@@ -435,4 +493,28 @@ public sealed class FeedKindFilterTests
     }
 
     private sealed record FeedItemRecord(string Kind, long Id, DateOnly Date);
+
+    private sealed class CountingTransferFeedReader(IReadOnlyList<TransferFeedItem> items) : ITransferFeedReader
+    {
+        public int Calls { get; private set; }
+
+        public Task<IReadOnlyList<TransferFeedItem>> ListAsync(long tripId, CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult<IReadOnlyList<TransferFeedItem>>(items.Where(item => item.TripId == tripId).ToArray());
+        }
+
+        public Task<IReadOnlyList<TransferFeedItem>> ListPageAsync(
+            long tripId,
+            DateOnly? beforeDate,
+            long? beforeId,
+            bool inclusiveBoundary,
+            int limit,
+            CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult<IReadOnlyList<TransferFeedItem>>(
+                items.Where(item => item.TripId == tripId).Take(limit).ToArray());
+        }
+    }
 }

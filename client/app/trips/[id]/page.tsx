@@ -55,7 +55,10 @@ export default function TripPage() {
       const kindQuery = activeKind === 'ALL' ? '' : `&kind=${activeKind}`;
       const page = await request<{ items: FeedItem[]; next_cursor: string | null }>(`/trips/${id}/feed?limit=50&cursor=${encodeURIComponent(nextCursor)}${kindQuery}`);
       if (seq !== loadSeq.current) return;
-      setItems(prev => [...prev, ...page.items]);
+      setItems(prev => {
+        const seen = new Set(prev.map(item => `${item.kind}-${item.id}`));
+        return [...prev, ...page.items.filter(item => !seen.has(`${item.kind}-${item.id}`))];
+      });
       setNextCursor(page.next_cursor);
     } catch {
       if (seq === loadSeq.current) setMoreError('Не удалось загрузить операции');
@@ -78,6 +81,9 @@ export default function TripPage() {
   }
   function handleDeleted(deleted: FeedItem) {
     loadSeq.current++;
+    setLoadingMore(false);
+    setFeedLoading(false);
+    setMoreError('');
     setItems(prev => prev.filter(item => !(item.kind === deleted.kind && item.id === deleted.id)));
   }
   function saved(expense: Expense) {
@@ -95,11 +101,15 @@ export default function TripPage() {
       return;
     }
     loadSeq.current++;
+    setLoadingMore(false);
+    setFeedLoading(false);
+    setFeedError('');
+    setMoreError('');
     const updatedItem: FeedItem = { kind: 'EXPENSE', id: expense.id, date: expense.date, amount_cents: expense.amount_cents, version: expense.version, permissions: { can_edit: true, can_delete: true }, expense };
     setItems(prev => [
       ...prev.filter(item => !(item.kind === 'EXPENSE' && item.id === expense.id)),
       updatedItem,
-    ].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id));
+    ].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id || a.kind.localeCompare(b.kind)));
   }
   if (error) return <main className="page"><div className="banner danger-banner">{error}</div></main>;
   if (!trip) return <main className="page"><p>Загружаем поездку</p><div className="skeleton" /><div className="skeleton" /></main>;

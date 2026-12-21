@@ -58,7 +58,7 @@ export function ExpenseFeed({
           }}>{decision === 'CONFIRMED' ? 'Подтвердить' : 'Отклонить'}</button>)}
         {(item.permissions.can_edit || item.permissions.can_delete) && <div className="operation-actions">{item.permissions.can_edit && <button className="icon-button secondary" aria-label="Редактировать" onClick={() => item.expense ? onEdit(item.expense) : onTransfer(item)}><Icon name="pencil" /></button>}{item.permissions.can_delete && <button className="icon-button danger" aria-label="Удалить" onClick={() => setDeleting(item)}><Icon name="trash" /></button>}</div>}
       </article>)}</div>}
-    {moreError && <div className="banner danger-banner">{moreError}<button type="button" onClick={onLoadMore}>Повторить</button></div>}
+    {moreError && <div className="banner danger-banner">{moreError}<button type="button" disabled={loadingMore} onClick={onLoadMore}>Повторить</button></div>}
     {loadingMore && <p>Загружаем следующие операции</p>}
     {nextCursor && <button className="secondary" disabled={loadingMore} onClick={onLoadMore}>Загрузить ещё</button>}
     {deleting && <div className="backdrop"><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title"><h2 id="delete-title">Удалить операцию?</h2><p>{deleting.expense?.title}</p><button className="danger" onClick={remove}><Icon name="trash" />Удалить</button><button onClick={() => setDeleting(null)}>Отмена</button></div></div>}

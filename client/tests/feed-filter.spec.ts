@@ -357,7 +357,7 @@ test('П-7: создание траты на вкладке Переводы и 
   const feedRequests: URL[] = [];
 
   await api(page, 'POST', 'trips/7/expenses', makeExpenseItem(20, 'Такси', '2026-11-02', 20000).expense, 201);
-  await api(page, 'POST', 'trips/7/transfers', makeTransferItem(30, 2, 5, 5000).transfer, 201);
+  await api(page, 'POST', 'trips/7/transfers', makeTransferItem(30, 2, 5, 7700).transfer, 201);
 
   await page.route('**/api/trips/7/feed**', route => {
     const url = new URL(route.request().url());
@@ -376,12 +376,12 @@ test('П-7: создание траты на вкладке Переводы и 
         next_cursor: 'old-expense-cursor',
       });
     }
-    const items = [makeExpenseItem(1, 'Ужин')];
+    const items: unknown[] = [makeExpenseItem(1, 'Ужин')];
     if (createdExpense) {
       items.unshift(makeExpenseItem(20, 'Такси', '2026-11-02', 20000));
     }
     if (createdTransfer) {
-      items.unshift(makeTransferItem(30, 2, 5, 5000));
+      items.unshift(makeTransferItem(30, 2, 5, 7700));
     }
     return json(route, { items, next_cursor: null });
   });
@@ -412,7 +412,7 @@ test('П-7: создание траты на вкладке Переводы и 
   await page.getByRole('button', { name: 'Перевод', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Получатель').selectOption('5');
-  await dialog.getByLabel('Сумма').fill('50');
+  await dialog.getByLabel('Сумма').fill('77');
   createdTransfer = true;
   const resetAfterTransfer = page.waitForRequest(
     req => req.url().includes('/api/trips/7/feed') && req.method() === 'GET',
@@ -423,6 +423,186 @@ test('П-7: создание траты на вкладке Переводы и 
   expect(afterTransferUrl.searchParams.has('cursor')).toBe(false);
   await expect(page.getByRole('button', { name: 'Все', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Траты', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByText(/77,00/)).toBeVisible();
+});
+
+test('П-7: удаление траты при активном запросе Загрузить ещё не даёт залипнуть кнопке и не возвращает удалённую трату', async ({ page }) => {
+  await mockBase(page);
+  let deleted = false;
+  let loadMoreCalls = 0;
+  let resolveSlowLoadMore!: () => void;
+  const slowLoadMoreGate = new Promise<void>(resolve => {
+    resolveSlowLoadMore = resolve;
+  });
+
+  await api(page, 'DELETE', 'trips/7/expenses/1', {}, 204);
+
+  await page.route('**/api/trips/7/feed**', async route => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get('cursor');
+
+    if (cursor === 'cursor-p1') {
+      loadMoreCalls += 1;
+      if (loadMoreCalls === 1) {
+        await slowLoadMoreGate;
+        return json(route, {
+          items: [makeExpenseItem(1, 'Ужин'), makeExpenseItem(3, 'Десерт')],
+          next_cursor: null,
+        });
+      }
+      return json(route, {
+        items: [makeExpenseItem(3, 'Десерт')],
+        next_cursor: null,
+      });
+    }
+    if (cursor === 'cursor-after-delete') {
+      return json(route, {
+        items: [makeExpenseItem(3, 'Десерт')],
+        next_cursor: null,
+      });
+    }
+    if (deleted) {
+      return json(route, {
+        items: [makeExpenseItem(2, 'Кофе')],
+        next_cursor: 'cursor-after-delete',
+      });
+    }
+    return json(route, {
+      items: [makeExpenseItem(1, 'Ужин'), makeExpenseItem(2, 'Кофе')],
+      next_cursor: 'cursor-p1',
+    });
+  });
+
+  await page.goto('/trips/7');
+  await expect(page.getByText('Ужин')).toBeVisible();
+  await expect(page.getByText('Кофе')).toBeVisible();
+
+  const slowLoadMoreReq = page.waitForRequest(
+    req => req.url().includes('/api/trips/7/feed') && req.url().includes('cursor=cursor-p1'),
+  );
+  const slowSettled = Promise.race([
+    page.waitForResponse(res => res.url().includes('/api/trips/7/feed') && res.url().includes('cursor=cursor-p1')),
+    page.waitForEvent('requestfailed', req => req.url().includes('/api/trips/7/feed') && req.url().includes('cursor=cursor-p1')),
+  ]);
+  await page.getByRole('button', { name: 'Загрузить ещё' }).click();
+  await slowLoadMoreReq;
+
+  await page.getByRole('button', { name: 'Удалить' }).first().click();
+  deleted = true;
+  const deleteResponse = page.waitForResponse(
+    res => res.url().includes('/api/trips/7/expenses/1') && res.request().method() === 'DELETE',
+  );
+  await page.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
+  await deleteResponse;
+
+  resolveSlowLoadMore();
+  await slowSettled;
+
+  await expect(page.getByText('Ужин')).toHaveCount(0);
+  await expect(page.getByText('Кофе')).toBeVisible();
+  await expect(page.getByText('Загружаем следующие операции')).toHaveCount(0);
+  const loadMoreBtn = page.getByRole('button', { name: 'Загрузить ещё' });
+  await expect(loadMoreBtn).toBeVisible();
+  await expect(loadMoreBtn).toBeEnabled();
+
+  await loadMoreBtn.click();
+  await expect(page.getByText('Десерт')).toBeVisible();
+  await expect(page.getByText('Ужин')).toHaveCount(0);
+});
+
+test('П-7: создание траты со старой датой на вкладке Все и последующее Загрузить ещё не дублирует карточку', async ({ page }) => {
+  await mockBase(page);
+  let createdOld = false;
+  const oldExpense = makeExpenseItem(99, 'Старая трата', '2026-11-01', 15000);
+
+  await api(page, 'POST', 'trips/7/expenses', oldExpense.expense, 201);
+
+  await page.route('**/api/trips/7/feed**', route => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get('cursor');
+
+    if (cursor === 'cursor-after-create' || cursor === 'cursor-p1') {
+      return json(route, {
+        items: [oldExpense, makeExpenseItem(2, 'Обед', '2026-11-01')],
+        next_cursor: null,
+      });
+    }
+    if (createdOld) {
+      return json(route, {
+        items: [makeExpenseItem(1, 'Ужин', '2026-11-05'), oldExpense],
+        next_cursor: 'cursor-after-create',
+      });
+    }
+    return json(route, {
+      items: [makeExpenseItem(1, 'Ужин', '2026-11-05')],
+      next_cursor: 'cursor-p1',
+    });
+  });
+
+  await page.goto('/trips/7');
+  await expect(page.getByText('Ужин')).toBeVisible();
+
+  await page.getByRole('button', { name: '+ Трата' }).click();
+  await page.getByLabel('Название').fill('Старая трата');
+  await page.getByLabel('Сумма').fill('150');
+  await page.getByLabel('Дата').fill('2026-11-01');
+  createdOld = true;
+  await page.getByRole('button', { name: 'Сохранить трату' }).click();
+  await expect(page.getByText('Старая трата')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Загрузить ещё' }).click();
+  await expect(page.getByText('Обед')).toBeVisible();
+  await expect(page.getByText('Старая трата')).toHaveCount(1);
+});
+
+test('П-7: ошибка 500 на Загрузить ещё показывает баннер и Повторить заново шлёт те же cursor и kind', async ({ page }) => {
+  await mockBase(page);
+  let page2Attempts = 0;
+  const page2Requests: URL[] = [];
+
+  await page.route('**/api/trips/7/feed**', route => {
+    const url = new URL(route.request().url());
+    const kind = url.searchParams.get('kind');
+    const cursor = url.searchParams.get('cursor');
+
+    if (kind === 'EXPENSE' && cursor === 'exp-p1') {
+      page2Attempts += 1;
+      page2Requests.push(url);
+      if (page2Attempts === 1) {
+        return json(route, { error: { message: 'Ошибка загрузки' } }, 500);
+      }
+      return json(route, {
+        items: [makeExpenseItem(2, 'Завтрак')],
+        next_cursor: null,
+      });
+    }
+    if (kind === 'EXPENSE') {
+      return json(route, {
+        items: [makeExpenseItem(1, 'Ужин')],
+        next_cursor: 'exp-p1',
+      });
+    }
+    return json(route, {
+      items: [makeExpenseItem(1, 'Ужин')],
+      next_cursor: null,
+    });
+  });
+
+  await page.goto('/trips/7');
+  await page.getByRole('button', { name: 'Траты', exact: true }).click();
+  await expect(page.getByText('Ужин')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Загрузить ещё' }).click();
+  await expect(page.getByText('Ужин')).toBeVisible();
+  await expect(page.getByText(/Не удалось|Ошибка/i)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByText('Завтрак')).toBeVisible();
+  await expect(page.getByText('Ужин')).toBeVisible();
+  expect(page2Requests).toHaveLength(2);
+  expect(page2Requests[1].searchParams.get('kind')).toBe('EXPENSE');
+  expect(page2Requests[1].searchParams.get('cursor')).toBe('exp-p1');
 });
 
 for (const width of [360, 430]) {
@@ -432,7 +612,16 @@ for (const width of [360, 430]) {
 
     await page.route('**/api/trips/7/feed**', route => {
       const url = new URL(route.request().url());
-      if (url.searchParams.get('kind') === 'EXPENSE') {
+      const kind = url.searchParams.get('kind');
+      const cursor = url.searchParams.get('cursor');
+
+      if (kind === 'TRANSFER' && cursor === 'more-tr') {
+        return json(route, { error: { message: 'Ошибка загрузки' } }, 500);
+      }
+      if (kind === 'TRANSFER') {
+        return json(route, { items: [makeTransferItem(10, 5, 2, 5000)], next_cursor: 'more-tr' });
+      }
+      if (kind === 'EXPENSE') {
         return json(route, { items: [makeExpenseItem(1, 'Ужин')], next_cursor: 'more-exp' });
       }
       return json(route, {
@@ -441,45 +630,43 @@ for (const width of [360, 430]) {
       });
     });
 
+    const assertLayout = async () => {
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth),
+      ).toBe(true);
+      const sizes = await page
+        .locator('button, a, input, select')
+        .evaluateAll(elements =>
+          elements.map(el => ({
+            width: el.getBoundingClientRect().width,
+            height: el.getBoundingClientRect().height,
+          })),
+        );
+      for (const size of sizes) {
+        expect(size.width).toBeGreaterThanOrEqual(44);
+        expect(size.height).toBeGreaterThanOrEqual(44);
+      }
+    };
+
     await page.goto('/trips/7');
     await expect(page.getByText('Ужин')).toBeVisible();
     await expect(page.getByText(/50,00/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toBeVisible();
-
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth),
-    ).toBe(true);
-    const allSizes = await page
-      .locator('button, a, input, select')
-      .evaluateAll(elements =>
-        elements.map(el => ({
-          width: el.getBoundingClientRect().width,
-          height: el.getBoundingClientRect().height,
-        })),
-      );
-    for (const size of allSizes) {
-      expect(size.width).toBeGreaterThanOrEqual(44);
-      expect(size.height).toBeGreaterThanOrEqual(44);
-    }
+    await assertLayout();
 
     await page.getByRole('button', { name: 'Траты', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Траты', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toBeVisible();
+    await assertLayout();
 
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth),
-    ).toBe(true);
-    const filteredSizes = await page
-      .locator('button, a, input, select')
-      .evaluateAll(elements =>
-        elements.map(el => ({
-          width: el.getBoundingClientRect().width,
-          height: el.getBoundingClientRect().height,
-        })),
-      );
-    for (const size of filteredSizes) {
-      expect(size.width).toBeGreaterThanOrEqual(44);
-      expect(size.height).toBeGreaterThanOrEqual(44);
-    }
+    await page.getByRole('button', { name: 'Переводы', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Переводы', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/50,00/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toBeVisible();
+    await assertLayout();
+
+    await page.getByRole('button', { name: 'Загрузить ещё' }).click();
+    await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+    await assertLayout();
   });
 }
