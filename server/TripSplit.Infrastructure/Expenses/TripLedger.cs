@@ -42,5 +42,29 @@ public sealed class TripLedger(ExpensesDbContext db) : ITripOperations, ITripSet
     public async Task<IReadOnlyList<TransferFeedItem>> ListAsync(long tripId, CancellationToken ct) =>
         await Transfers(tripId).Select(t => new TransferFeedItem(t.Id,t.TripId,t.SenderId,t.ReceiverId,
             t.Date,t.AmountCents,t.Status,t.Version,t.CreatedAt,t.UpdatedAt)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<TransferFeedItem>> ListPageAsync(
+        long tripId,
+        DateOnly? beforeDate,
+        long? beforeId,
+        bool inclusiveBoundary,
+        int limit,
+        CancellationToken ct)
+    {
+        var query = Transfers(tripId);
+        if (beforeDate is DateOnly d && beforeId is long cursorId)
+        {
+            query = inclusiveBoundary
+                ? query.Where(t => t.Date < d || t.Date == d && t.Id <= cursorId)
+                : query.Where(t => t.Date < d || t.Date == d && t.Id < cursorId);
+        }
+        return await query
+            .OrderByDescending(t => t.Date)
+            .ThenByDescending(t => t.Id)
+            .Take(limit)
+            .Select(t => new TransferFeedItem(t.Id, t.TripId, t.SenderId, t.ReceiverId,
+                t.Date, t.AmountCents, t.Status, t.Version, t.CreatedAt, t.UpdatedAt))
+            .ToListAsync(ct);
+    }
 }
 
