@@ -155,6 +155,84 @@ public sealed class FeedTests
         Assert.Single(transferItems);
         Assert.Equal("TRANSFER", transferItems[0].GetProperty("kind").GetString());
         Assert.Equal(10, transferItems[0].GetProperty("id").GetInt64());
+        Assert.Equal(1, fixture.Transfers.Calls);
+    }
+
+    [Fact]
+    public async Task Feed_KindExpenseSkipsTransferReaderAndClosedTripKeepsReadOnlyPermissions()
+    {
+        using var fixture = new TripsTestFixture();
+        await fixture.SeedTripAsync(ownerId: 2, status: TripStatus.CLOSED);
+        await fixture.SeedMemberAsync(1, 5);
+        await fixture.QueryExpensesAsync(async db =>
+        {
+            db.Expenses.AddRange(Expense(1, 2), Expense(2, 5));
+            await db.SaveChangesAsync();
+            return true;
+        });
+        fixture.Transfers.Items.Add(new TransferFeedItem(10, 1, 5, 2, new DateOnly(2026, 11, 4), 100, "CONFIRMED", 1, AuthTestFixture.Now, AuthTestFixture.Now));
+
+        using var client = await fixture.CreateAuthorizedClientAsync(2);
+        var response = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?kind=EXPENSE", client.Session));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, fixture.Transfers.Calls);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var items = json.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, items.Length);
+        Assert.All(items, item =>
+        {
+            Assert.False(item.GetProperty("permissions").GetProperty("can_edit").GetBoolean());
+            Assert.False(item.GetProperty("permissions").GetProperty("can_delete").GetBoolean());
+        });
+    }
+
+    [Fact]
+    public async Task Feed_PaginatesFilteredKindWithSameDatesAndExactPageMultiple()
+    {
+        using var fixture = new TripsTestFixture();
+        await fixture.SeedTripAsync(ownerId: 2);
+        await fixture.SeedMemberAsync(1, 5);
+        await fixture.QueryExpensesAsync(async db =>
+        {
+            for (var id = 1; id <= 4; id++)
+            {
+                db.Expenses.Add(Expense(id, 2));
+            }
+            await db.SaveChangesAsync();
+            return true;
+        });
+        for (var id = 1; id <= 4; id++)
+        {
+            fixture.Transfers.Items.Add(new TransferFeedItem(id, 1, 5, 2, new DateOnly(2026, 11, 2), 50 * id, "CONFIRMED", 1, AuthTestFixture.Now, AuthTestFixture.Now));
+        }
+
+        using var client = await fixture.CreateAuthorizedClientAsync(2);
+
+        var exp1 = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?limit=2&kind=EXPENSE", client.Session));
+        using var exp1Json = JsonDocument.Parse(await exp1.Content.ReadAsStringAsync());
+        var exp1Items = exp1Json.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal([4L, 3L], exp1Items.Select(x => x.GetProperty("id").GetInt64()).ToArray());
+        var expCursor = exp1Json.RootElement.GetProperty("next_cursor").GetString();
+        Assert.NotNull(expCursor);
+
+        var exp2 = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?limit=2&kind=EXPENSE&cursor={Uri.EscapeDataString(expCursor)}", client.Session));
+        using var exp2Json = JsonDocument.Parse(await exp2.Content.ReadAsStringAsync());
+        var exp2Items = exp2Json.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal([2L, 1L], exp2Items.Select(x => x.GetProperty("id").GetInt64()).ToArray());
+        Assert.Equal(JsonValueKind.Null, exp2Json.RootElement.GetProperty("next_cursor").ValueKind);
+
+        var tr1 = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?limit=2&kind=TRANSFER", client.Session));
+        using var tr1Json = JsonDocument.Parse(await tr1.Content.ReadAsStringAsync());
+        var tr1Items = tr1Json.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal([4L, 3L], tr1Items.Select(x => x.GetProperty("id").GetInt64()).ToArray());
+        var trCursor = tr1Json.RootElement.GetProperty("next_cursor").GetString();
+        Assert.NotNull(trCursor);
+
+        var tr2 = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?limit=2&kind=TRANSFER&cursor={Uri.EscapeDataString(trCursor)}", client.Session));
+        using var tr2Json = JsonDocument.Parse(await tr2.Content.ReadAsStringAsync());
+        var tr2Items = tr2Json.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal([2L, 1L], tr2Items.Select(x => x.GetProperty("id").GetInt64()).ToArray());
+        Assert.Equal(JsonValueKind.Null, tr2Json.RootElement.GetProperty("next_cursor").ValueKind);
     }
 
     [Fact]
@@ -242,6 +320,8 @@ public sealed class FeedTests
     [Theory]
     [InlineData("?kind=OTHER")]
     [InlineData("?kind=expense")]
+    [InlineData("?kind=ALL")]
+    [InlineData("?kind=%20EXPENSE")]
     [InlineData("?kind=")]
     public async Task Feed_InvalidKindReturns400(string query)
     {
@@ -250,6 +330,8 @@ public sealed class FeedTests
         using var client = await fixture.CreateAuthorizedClientAsync(2);
         var response = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed" + query, client.Session));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("bad_request", json.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
     [Fact]
@@ -257,23 +339,52 @@ public sealed class FeedTests
     {
         using var fixture = new TripsTestFixture();
         await fixture.SeedTripAsync(ownerId: 2);
+        await fixture.SeedMemberAsync(1, 5);
         await fixture.QueryExpensesAsync(async db =>
         {
             db.Expenses.AddRange(Expense(1, 2), Expense(2, 2));
             await db.SaveChangesAsync();
             return true;
         });
-        using var client = await fixture.CreateAuthorizedClientAsync(2);
-        var first = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?limit=1&kind=EXPENSE", client.Session));
-        using var firstJson = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
-        var cursor = firstJson.RootElement.GetProperty("next_cursor").GetString();
-        Assert.NotNull(cursor);
+        for (var id = 1; id <= 2; id++)
+        {
+            fixture.Transfers.Items.Add(new TransferFeedItem(id, 1, 5, 2, new DateOnly(2026, 11, 2), 50 * id, "CONFIRMED", 1, AuthTestFixture.Now, AuthTestFixture.Now));
+        }
 
-        var mismatchedTransfer = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?kind=TRANSFER&cursor={Uri.EscapeDataString(cursor)}", client.Session));
+        using var client = await fixture.CreateAuthorizedClientAsync(2);
+
+        var expFirst = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?limit=1&kind=EXPENSE", client.Session));
+        using var expJson = JsonDocument.Parse(await expFirst.Content.ReadAsStringAsync());
+        var expCursor = expJson.RootElement.GetProperty("next_cursor").GetString();
+        Assert.NotNull(expCursor);
+
+        var mismatchedTransfer = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?kind=TRANSFER&cursor={Uri.EscapeDataString(expCursor)}", client.Session));
         Assert.Equal(HttpStatusCode.BadRequest, mismatchedTransfer.StatusCode);
 
-        var mismatchedAll = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?cursor={Uri.EscapeDataString(cursor)}", client.Session));
+        var mismatchedAll = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?cursor={Uri.EscapeDataString(expCursor)}", client.Session));
         Assert.Equal(HttpStatusCode.BadRequest, mismatchedAll.StatusCode);
+
+        var trFirst = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?limit=1&kind=TRANSFER", client.Session));
+        using var trJson = JsonDocument.Parse(await trFirst.Content.ReadAsStringAsync());
+        var trCursor = trJson.RootElement.GetProperty("next_cursor").GetString();
+        Assert.NotNull(trCursor);
+
+        var trToExp = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?kind=EXPENSE&cursor={Uri.EscapeDataString(trCursor)}", client.Session));
+        Assert.Equal(HttpStatusCode.BadRequest, trToExp.StatusCode);
+
+        var trToAll = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?cursor={Uri.EscapeDataString(trCursor)}", client.Session));
+        Assert.Equal(HttpStatusCode.BadRequest, trToAll.StatusCode);
+
+        var allFirst = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?limit=1", client.Session));
+        using var allJson = JsonDocument.Parse(await allFirst.Content.ReadAsStringAsync());
+        var allCursor = allJson.RootElement.GetProperty("next_cursor").GetString();
+        Assert.NotNull(allCursor);
+
+        var allToExp = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?kind=EXPENSE&cursor={Uri.EscapeDataString(allCursor)}", client.Session));
+        Assert.Equal(HttpStatusCode.BadRequest, allToExp.StatusCode);
+
+        var allToTr = await client.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, $"/api/trips/1/feed?kind=TRANSFER&cursor={Uri.EscapeDataString(allCursor)}", client.Session));
+        Assert.Equal(HttpStatusCode.BadRequest, allToTr.StatusCode);
     }
 
     [Fact]
@@ -284,12 +395,20 @@ public sealed class FeedTests
         await fixture.SeedUserAsync(20);
 
         using var anonymous = fixture.CreateApiClient();
-        var unauthResponse = await anonymous.GetAsync("/api/trips/1/feed?kind=EXPENSE");
-        Assert.Equal(HttpStatusCode.Unauthorized, unauthResponse.StatusCode);
+        var unauthExp = await anonymous.GetAsync("/api/trips/1/feed?kind=EXPENSE");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthExp.StatusCode);
+        var unauthTr = await anonymous.GetAsync("/api/trips/1/feed?kind=TRANSFER");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthTr.StatusCode);
 
         using var nonMember = await fixture.CreateAuthorizedClientAsync(20);
-        var forbiddenResponse = await nonMember.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?kind=EXPENSE", nonMember.Session));
-        Assert.Equal(HttpStatusCode.Forbidden, forbiddenResponse.StatusCode);
+        var forbiddenExp = await nonMember.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?kind=EXPENSE", nonMember.Session));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenExp.StatusCode);
+        var forbiddenTr = await nonMember.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/1/feed?kind=TRANSFER", nonMember.Session));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenTr.StatusCode);
+
+        using var owner = await fixture.CreateAuthorizedClientAsync(2);
+        var missingTrip = await owner.Client.SendAsync(TripsTestFixture.Request(HttpMethod.Get, "/api/trips/999/feed?kind=TRANSFER", owner.Session));
+        Assert.Equal(HttpStatusCode.NotFound, missingTrip.StatusCode);
     }
 
     private static ExpenseEntity Expense(long id, long authorId) => new()

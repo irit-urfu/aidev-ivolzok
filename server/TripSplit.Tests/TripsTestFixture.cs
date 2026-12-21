@@ -292,8 +292,36 @@ public sealed class MockInviteTokenGenerator : IInviteTokenGenerator
 public sealed class MockTransferFeedReader : ITransferFeedReader
 {
     public List<TransferFeedItem> Items { get; } = [];
-    public Task<IReadOnlyList<TransferFeedItem>> ListAsync(long tripId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<TransferFeedItem>>(Items.Where(item => item.TripId == tripId).ToArray());
+    public int Calls { get; private set; }
+
+    public Task<IReadOnlyList<TransferFeedItem>> ListAsync(long tripId, CancellationToken cancellationToken)
+    {
+        Calls++;
+        return Task.FromResult<IReadOnlyList<TransferFeedItem>>(Items.Where(item => item.TripId == tripId).ToArray());
+    }
+
+    public Task<IReadOnlyList<TransferFeedItem>> ListPageAsync(
+        long tripId,
+        DateOnly? beforeDate,
+        long? beforeId,
+        bool inclusiveBoundary,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        Calls++;
+        IEnumerable<TransferFeedItem> query = Items.Where(item => item.TripId == tripId);
+        if (beforeDate is DateOnly d && beforeId is long id)
+        {
+            query = inclusiveBoundary
+                ? query.Where(item => item.Date < d || item.Date == d && item.Id <= id)
+                : query.Where(item => item.Date < d || item.Date == d && item.Id < id);
+        }
+        return Task.FromResult<IReadOnlyList<TransferFeedItem>>(query
+            .OrderByDescending(item => item.Date)
+            .ThenByDescending(item => item.Id)
+            .Take(limit)
+            .ToArray());
+    }
 }
 
 public sealed class TripsContractTests

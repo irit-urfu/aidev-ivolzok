@@ -141,6 +141,7 @@ const transferFeedItem = {
 
 test('L11 UI: фильтрует ленту по типам Все, Траты и Переводы с пагинацией', async ({ page }) => {
   await api(page, 'GET', 'trips/7', trip);
+  const transferPage2 = { ...transferFeedItem, id: 10, transfer: { ...transferFeedItem.transfer, id: 10, sender_id: 8, receiver_id: 2 } };
   await page.route('**/api/trips/7/feed**', route => {
     const url = new URL(route.request().url());
     const kind = url.searchParams.get('kind');
@@ -151,30 +152,46 @@ test('L11 UI: фильтрует ленту по типам Все, Траты �
     if (kind === 'EXPENSE') {
       return json(route, { items: [feedItem], next_cursor: 'exp-p2' });
     }
+    if (kind === 'TRANSFER' && cursor === 'tr-p2') {
+      return json(route, { items: [transferPage2], next_cursor: null });
+    }
     if (kind === 'TRANSFER') {
-      return json(route, { items: [transferFeedItem], next_cursor: null });
+      return json(route, { items: [transferFeedItem], next_cursor: 'tr-p2' });
     }
     return json(route, { items: [transferFeedItem, feedItem], next_cursor: null });
   });
 
   await page.goto('/trips/7');
+  await expect(page.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Ужин')).toBeVisible();
   await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
 
   await page.getByRole('button', { name: 'Траты' }).click();
+  await expect(page.getByRole('button', { name: 'Траты' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Ужин')).toBeVisible();
   await expect(page.getByText('Алексей → Иван Козлов')).toHaveCount(0);
 
-  const loadMore = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=EXPENSE') && req.url().includes('cursor=exp-p2'));
+  const loadMoreExp = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=EXPENSE') && req.url().includes('cursor=exp-p2'));
   await page.getByRole('button', { name: 'Загрузить ещё' }).click();
-  await loadMore;
+  await loadMoreExp;
   await expect(page.getByText('Завтрак')).toBeVisible();
 
+  const trReq = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=TRANSFER') && !req.url().includes('cursor='));
   await page.getByRole('button', { name: 'Переводы' }).click();
+  await trReq;
+  await expect(page.getByRole('button', { name: 'Переводы' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
   await expect(page.getByText('Ужин')).toHaveCount(0);
+  await expect(page.getByText('Завтрак')).toHaveCount(0);
 
+  const loadMoreTr = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=TRANSFER') && req.url().includes('cursor=tr-p2'));
+  await page.getByRole('button', { name: 'Загрузить ещё' }).click();
+  await loadMoreTr;
+  await expect(page.getByText('Шахзод → Иван Козлов')).toBeVisible();
+
+  const allReq = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && !req.url().includes('kind=') && !req.url().includes('cursor='));
   await page.getByRole('button', { name: 'Все' }).click();
+  await allReq;
   await expect(page.getByText('Ужин')).toBeVisible();
   await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
 });
@@ -189,19 +206,27 @@ test('L11 UI: пустое состояние и повтор ошибки со�
       if (transferAttempt === 1) return json(route, { error: { message: 'network' } }, 500);
       return json(route, { items: [], next_cursor: null });
     }
+    if (kind === 'EXPENSE') {
+      return json(route, { items: [], next_cursor: null });
+    }
     return json(route, { items: [feedItem], next_cursor: null });
   });
 
   await page.goto('/trips/7');
   await expect(page.getByText('Ужин')).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Трата' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Переводы' }).click();
   await expect(page.getByText('Не удалось загрузить операции')).toBeVisible();
+  await expect(page.getByText('Ужин')).toHaveCount(0);
 
-  const retryReq = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=TRANSFER'));
+  const retryReq = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=TRANSFER') && !req.url().includes('cursor='));
   await page.getByRole('button', { name: 'Повторить' }).click();
   await retryReq;
   await expect(page.getByText('Переводов пока нет')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Траты' }).click();
+  await expect(page.getByText('Трат пока нет')).toBeVisible();
 });
 
 test('L11 UI: медленный старый ответ фильтра не перезаписывает новый выбор', async ({ page }) => {
@@ -221,11 +246,39 @@ test('L11 UI: медленный старый ответ фильтра не п�
   });
 
   await page.goto('/trips/7');
+  const expReq = page.waitForRequest(req => req.url().includes('kind=EXPENSE'));
   await page.getByRole('button', { name: 'Траты' }).click();
+  await expReq;
+  const expRes = page.waitForResponse(res => res.url().includes('kind=EXPENSE'));
   await page.getByRole('button', { name: 'Переводы' }).click();
   await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
   releaseExpense();
-  await page.waitForTimeout(100);
+  await expRes;
   await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
   await expect(page.getByText('Ужин')).toHaveCount(0);
+});
+
+test('L11 UI: reload после Загрузить ещё восстанавливает курсор и мобильная вёрстка 360px с переводом валидна', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 844 });
+  await api(page, 'GET', 'trips/7', trip);
+  await api(page, 'GET', 'profile', { id: 2, display_name: 'Иван Козлов' });
+  await api(page, 'POST', 'trips/7/transfers/9/decision', { ...transferFeedItem.transfer, status: 'CONFIRMED', version: 2 });
+  await page.route('**/api/trips/7/feed**', route => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    if (cursor === 'p2') {
+      return json(route, { items: [{ ...feedItem, id: 2, expense: { ...expense, id: 2, title: 'Завтрак' } }], next_cursor: null });
+    }
+    return json(route, { items: [transferFeedItem, feedItem], next_cursor: 'p2' });
+  });
+
+  await page.goto('/trips/7');
+  await page.getByRole('button', { name: 'Загрузить ещё' }).click();
+  await expect(page.getByText('Завтрак')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Подтвердить' }).click();
+  await expect(page.getByRole('button', { name: 'Загрузить ещё' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth)).toBe(true);
+  const sizes = await page.locator('button, a, input, select').evaluateAll(elements => elements.map(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height })));
+  for (const size of sizes) { expect(size.width).toBeGreaterThanOrEqual(44); expect(size.height).toBeGreaterThanOrEqual(44); }
 });

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +34,15 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
             expenses = await query.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id)
                 .Take(limit + 1).Include(e => e.Splits).ToListAsync(cancellationToken);
         }
-        var transferItems = kindFilter == "EXPENSE" ? [] : await transfers.ListAsync(tripId, cancellationToken);
+        var transferItems = kindFilter == "EXPENSE"
+            ? []
+            : await transfers.ListPageAsync(
+                tripId,
+                cursor is not null ? date : null,
+                cursor is not null ? id : null,
+                cursor is not null && kind == "EXPENSE",
+                limit + 1,
+                cancellationToken);
         var canMutate = check == TripMutationAccess.Allowed;
         var items = expenses.Select(item => new FeedRow(item.Date, item.Id, "EXPENSE", item))
             .Concat(transferItems.Select(item => new FeedRow(item.Date, item.Id, "TRANSFER", item)))
@@ -53,21 +62,21 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
         if (row.Value is ExpenseEntity expense)
         {
             var allowed = canMutate && expense.AuthorId == userId;
-            return new { kind = row.Kind, id = expense.Id, date = expense.Date.ToString("yyyy-MM-dd"), amount_cents = expense.AmountCents,
+            return new { kind = row.Kind, id = expense.Id, date = expense.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), amount_cents = expense.AmountCents,
                 version = expense.Version, permissions = new { can_edit = allowed, can_delete = allowed }, expense = ExpenseService.ToResponse(expense) };
         }
         var transfer = (TransferFeedItem)row.Value;
         var transferAllowed = canMutate && transfer.SenderId == userId;
         var transferBody = new { id = transfer.Id, trip_id = transfer.TripId, sender_id = transfer.SenderId, receiver_id = transfer.ReceiverId,
-            date = transfer.Date.ToString("yyyy-MM-dd"), amount_cents = transfer.AmountCents, status = transfer.Status,
+            date = transfer.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), amount_cents = transfer.AmountCents, status = transfer.Status,
             version = transfer.Version, created_at = transfer.CreatedAt, updated_at = transfer.UpdatedAt };
-        return new { kind = row.Kind, id = transfer.Id, date = transfer.Date.ToString("yyyy-MM-dd"), amount_cents = transfer.AmountCents,
+        return new { kind = row.Kind, id = transfer.Id, date = transfer.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), amount_cents = transfer.AmountCents,
             version = transfer.Version, permissions = new { can_edit = transferAllowed && transfer.Status == "PENDING", can_delete = transferAllowed }, transfer = transferBody };
     }
 
     private string WriteCursor(long tripId, DateOnly date, long id, string kind, string filterKey)
     {
-        var payload = $"{tripId}:{date:yyyyMMdd}:{id}:{kind}:{filterKey}";
+        var payload = string.Create(CultureInfo.InvariantCulture, $"{tripId}:{date:yyyyMMdd}:{id}:{kind}:{filterKey}");
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(payload + ":" + Sign(payload)));
     }
 
@@ -77,12 +86,16 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
         try
         {
             var parts = Encoding.UTF8.GetString(Convert.FromBase64String(cursor)).Split(':');
-            if (parts.Length != 6 || !long.TryParse(parts[0], out var cursorTrip) || cursorTrip != tripId ||
-                !DateOnly.TryParseExact(parts[1], "yyyyMMdd", out date) || !long.TryParse(parts[2], out id) ||
+            if (parts.Length != 6) return false;
+            var payload = $"{parts[0]}:{parts[1]}:{parts[2]}:{parts[3]}:{parts[4]}";
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[5]), Encoding.UTF8.GetBytes(Sign(payload))))
+                return false;
+            if (!long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var cursorTrip) || cursorTrip != tripId ||
+                !DateOnly.TryParseExact(parts[1], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date) ||
+                !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
                 parts[3] is not ("EXPENSE" or "TRANSFER") || parts[4] != expectedFilter) return false;
             kind = parts[3];
-            var payload = $"{parts[0]}:{parts[1]}:{parts[2]}:{parts[3]}:{parts[4]}";
-            return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[5]), Encoding.UTF8.GetBytes(Sign(payload)));
+            return true;
         }
         catch (FormatException) { return false; }
     }
