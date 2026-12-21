@@ -11,22 +11,29 @@ public sealed record FeedResult(FeedPage? Page, ExpenseFailure? Failure, bool Ba
 
 public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access, ITransferFeedReader transfers, string cursorKey)
 {
-    public async Task<FeedResult> GetAsync(long tripId, long userId, string? cursor, int limit, CancellationToken cancellationToken)
+    public async Task<FeedResult> GetAsync(long tripId, long userId, string? cursor, int limit, CancellationToken cancellationToken, string? kindFilter = null)
     {
+        if (kindFilter is not null && kindFilter is not ("EXPENSE" or "TRANSFER"))
+            return new FeedResult(null, null, true);
+        var filterKey = kindFilter ?? "ALL";
         var check = await access.CheckAsync(tripId, userId, cancellationToken);
         if (check == TripMutationAccess.Forbidden) return new FeedResult(null, ExpenseFailure.Forbidden);
         if (check == TripMutationAccess.NotFound) return new FeedResult(null, ExpenseFailure.NotFound);
         DateOnly date = default;
         long id = 0;
         string? kind = null;
-        if (cursor is not null && !TryReadCursor(cursor, tripId, out date, out id, out kind)) return new FeedResult(null, null, true);
+        if (cursor is not null && !TryReadCursor(cursor, tripId, filterKey, out date, out id, out kind)) return new FeedResult(null, null, true);
 
-        var query = db.Expenses.AsNoTracking().Where(e => e.TripId == tripId && e.DeletedAt == null);
-        if (cursor is not null)
-            query = query.Where(e => e.Date < date || e.Date == date && e.Id < id);
-        var expenses = await query.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id)
-            .Take(limit + 1).Include(e => e.Splits).ToListAsync(cancellationToken);
-        var transferItems = await transfers.ListAsync(tripId, cancellationToken);
+        var expenses = new List<ExpenseEntity>();
+        if (kindFilter != "TRANSFER")
+        {
+            var query = db.Expenses.AsNoTracking().Where(e => e.TripId == tripId && e.DeletedAt == null);
+            if (cursor is not null)
+                query = query.Where(e => e.Date < date || e.Date == date && e.Id < id);
+            expenses = await query.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id)
+                .Take(limit + 1).Include(e => e.Splits).ToListAsync(cancellationToken);
+        }
+        var transferItems = kindFilter == "EXPENSE" ? [] : await transfers.ListAsync(tripId, cancellationToken);
         var canMutate = check == TripMutationAccess.Allowed;
         var items = expenses.Select(item => new FeedRow(item.Date, item.Id, "EXPENSE", item))
             .Concat(transferItems.Select(item => new FeedRow(item.Date, item.Id, "TRANSFER", item)))
@@ -38,7 +45,7 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
         page = page.Take(limit).ToArray();
         var last = page.LastOrDefault();
         return new FeedResult(new FeedPage(page.Select(item => Map(item, userId, canMutate)).ToArray(),
-            hasNext && last is not null ? WriteCursor(tripId, last.Date, last.Id, last.Kind) : null), null);
+            hasNext && last is not null ? WriteCursor(tripId, last.Date, last.Id, last.Kind, filterKey) : null), null);
     }
 
     private static object Map(FeedRow row, long userId, bool canMutate)
@@ -58,24 +65,24 @@ public sealed class FeedService(ExpensesDbContext db, ITripMutationAccess access
             version = transfer.Version, permissions = new { can_edit = transferAllowed && transfer.Status == "PENDING", can_delete = transferAllowed }, transfer = transferBody };
     }
 
-    private string WriteCursor(long tripId, DateOnly date, long id, string kind)
+    private string WriteCursor(long tripId, DateOnly date, long id, string kind, string filterKey)
     {
-        var payload = $"{tripId}:{date:yyyyMMdd}:{id}:{kind}";
+        var payload = $"{tripId}:{date:yyyyMMdd}:{id}:{kind}:{filterKey}";
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(payload + ":" + Sign(payload)));
     }
 
-    private bool TryReadCursor(string cursor, long tripId, out DateOnly date, out long id, out string? kind)
+    private bool TryReadCursor(string cursor, long tripId, string expectedFilter, out DateOnly date, out long id, out string? kind)
     {
         date = default; id = 0; kind = null;
         try
         {
             var parts = Encoding.UTF8.GetString(Convert.FromBase64String(cursor)).Split(':');
-            if (parts.Length != 5 || !long.TryParse(parts[0], out var cursorTrip) || cursorTrip != tripId ||
+            if (parts.Length != 6 || !long.TryParse(parts[0], out var cursorTrip) || cursorTrip != tripId ||
                 !DateOnly.TryParseExact(parts[1], "yyyyMMdd", out date) || !long.TryParse(parts[2], out id) ||
-                parts[3] is not ("EXPENSE" or "TRANSFER")) return false;
+                parts[3] is not ("EXPENSE" or "TRANSFER") || parts[4] != expectedFilter) return false;
             kind = parts[3];
-            var payload = $"{parts[0]}:{parts[1]}:{parts[2]}:{parts[3]}";
-            return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[4]), Encoding.UTF8.GetBytes(Sign(payload)));
+            var payload = $"{parts[0]}:{parts[1]}:{parts[2]}:{parts[3]}:{parts[4]}";
+            return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(parts[5]), Encoding.UTF8.GetBytes(Sign(payload)));
         }
         catch (FormatException) { return false; }
     }

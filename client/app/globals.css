@@ -61,6 +61,9 @@ header { display: flex; align-items: center; gap: 14px; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; }
 .tabs button { font-size: 13px; padding: 8px; background: #fff; }
 .tabs .active { color: #1d4ed8; background: #eff6ff; }
+.filter-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.filter-tabs button { font-size: 13px; padding: 8px; background: #fff; border: 1px solid #e2e8f0; }
+.filter-tabs .active { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
 .action-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; }
 .readonly-currency { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #64748b; }
 .readonly-currency strong { color: #0f172a; }
