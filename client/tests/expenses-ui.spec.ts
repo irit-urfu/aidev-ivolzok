@@ -132,3 +132,100 @@ test('изменение траты использует CSRF cookie из кон
   await page.getByRole('dialog').getByRole('button',{name:'Удалить'}).click();
   expect((await sent).headers()['x-csrf-token']).toBe('test-csrf');
 });
+
+const transferFeedItem = {
+  kind: 'TRANSFER', id: 9, date: '2026-11-03', amount_cents: 5000, version: 1,
+  permissions: { can_edit: false, can_delete: false },
+  transfer: { id: 9, trip_id: 7, sender_id: 5, receiver_id: 2, date: '2026-11-03', amount_cents: 5000, status: 'PENDING', version: 1 },
+};
+
+test('L11 UI: фильтрует ленту по типам Все, Траты и Переводы с пагинацией', async ({ page }) => {
+  await api(page, 'GET', 'trips/7', trip);
+  await page.route('**/api/trips/7/feed**', route => {
+    const url = new URL(route.request().url());
+    const kind = url.searchParams.get('kind');
+    const cursor = url.searchParams.get('cursor');
+    if (kind === 'EXPENSE' && cursor === 'exp-p2') {
+      return json(route, { items: [{ ...feedItem, id: 2, expense: { ...expense, id: 2, title: 'Завтрак' } }], next_cursor: null });
+    }
+    if (kind === 'EXPENSE') {
+      return json(route, { items: [feedItem], next_cursor: 'exp-p2' });
+    }
+    if (kind === 'TRANSFER') {
+      return json(route, { items: [transferFeedItem], next_cursor: null });
+    }
+    return json(route, { items: [transferFeedItem, feedItem], next_cursor: null });
+  });
+
+  await page.goto('/trips/7');
+  await expect(page.getByText('Ужин')).toBeVisible();
+  await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Траты' }).click();
+  await expect(page.getByText('Ужин')).toBeVisible();
+  await expect(page.getByText('Алексей → Иван Козлов')).toHaveCount(0);
+
+  const loadMore = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=EXPENSE') && req.url().includes('cursor=exp-p2'));
+  await page.getByRole('button', { name: 'Загрузить ещё' }).click();
+  await loadMore;
+  await expect(page.getByText('Завтрак')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Переводы' }).click();
+  await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
+  await expect(page.getByText('Ужин')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Все' }).click();
+  await expect(page.getByText('Ужин')).toBeVisible();
+  await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
+});
+
+test('L11 UI: пустое состояние и повтор ошибки сохраняют активный фильтр в CLOSED-поездке', async ({ page }) => {
+  await api(page, 'GET', 'trips/7', { ...trip, status: 'CLOSED', can_edit: false, can_close: false });
+  let transferAttempt = 0;
+  await page.route('**/api/trips/7/feed**', route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind');
+    if (kind === 'TRANSFER') {
+      transferAttempt++;
+      if (transferAttempt === 1) return json(route, { error: { message: 'network' } }, 500);
+      return json(route, { items: [], next_cursor: null });
+    }
+    return json(route, { items: [feedItem], next_cursor: null });
+  });
+
+  await page.goto('/trips/7');
+  await expect(page.getByText('Ужин')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Переводы' }).click();
+  await expect(page.getByText('Не удалось загрузить операции')).toBeVisible();
+
+  const retryReq = page.waitForRequest(req => req.url().includes('/api/trips/7/feed') && req.url().includes('kind=TRANSFER'));
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  await retryReq;
+  await expect(page.getByText('Переводов пока нет')).toBeVisible();
+});
+
+test('L11 UI: медленный старый ответ фильтра не перезаписывает новый выбор', async ({ page }) => {
+  await api(page, 'GET', 'trips/7', trip);
+  let releaseExpense!: () => void;
+  const expenseHold = new Promise<void>(resolve => { releaseExpense = resolve; });
+  await page.route('**/api/trips/7/feed**', async route => {
+    const kind = new URL(route.request().url()).searchParams.get('kind');
+    if (kind === 'EXPENSE') {
+      await expenseHold;
+      return json(route, { items: [feedItem], next_cursor: null });
+    }
+    if (kind === 'TRANSFER') {
+      return json(route, { items: [transferFeedItem], next_cursor: null });
+    }
+    return json(route, { items: [feedItem], next_cursor: null });
+  });
+
+  await page.goto('/trips/7');
+  await page.getByRole('button', { name: 'Траты' }).click();
+  await page.getByRole('button', { name: 'Переводы' }).click();
+  await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
+  releaseExpense();
+  await page.waitForTimeout(100);
+  await expect(page.getByText('Алексей → Иван Козлов')).toBeVisible();
+  await expect(page.getByText('Ужин')).toHaveCount(0);
+});
