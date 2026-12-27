@@ -64,7 +64,7 @@
 | Э-3 Мои поездки | С-4.1, С-5.1 | Р-2, Р-3 | FR-004, FR-007, FR-008 | список · загрузка · пусто · ошибка сети | [список](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-690) · [загрузка](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-708) · [пусто](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-726) · [ошибка сети](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-741) |
 | Э-4 Профиль | С-5.1–С-5.5, С-5а | Р-2, Р-3 | FR-004, FR-005, FR-006 | просмотр · сохранение · успех · ошибка валидации · подтверждение выхода | [просмотр](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-754) · [сохранение](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-776) · [успех](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-800) · [ошибка валидации](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-826) · [подтверждение выхода](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-849) |
 | Э-5 Создание поездки | С-4.1–С-4.4, С-4а | Р-2, Р-3 | FR-008 | заполнено · сохранение · ошибки валидации | [заполнено](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2471) · [сохранение](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2499) · [ошибки валидации](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2529) |
-| Э-6 Лента операций | С-1а, С-1.4, С-1.6, С-2.4, С-3.3–С-3.4, С-4.5 | Р-2, Р-3 | FR-010, FR-012, FR-020, FR-021, FR-022, FR-024, FR-030 | список · первичная загрузка · пагинация · пусто · закрытая поездка · подтверждение удаления · ошибка загрузки | [список](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-980) · [первичная загрузка](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1043) · [пагинация](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1075) · [пусто](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1131) · [закрытая поездка](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1160) · [подтверждение удаления](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1206) · [ошибка загрузки](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1259) |
+| Э-6 Лента операций | С-1а, С-1.4, С-1.6, С-2.4, С-3.3–С-3.4, С-4.5, С-6 | Р-2, Р-3 | FR-010, FR-012, FR-020, FR-021, FR-022, FR-024, FR-030, FR-031 | список · первичная загрузка · пагинация · пусто · закрытая поездка · подтверждение удаления · ошибка загрузки · раскрытые доли | [список](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-980) · [первичная загрузка](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1043) · [пагинация](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1075) · [пусто](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1131) · [закрытая поездка](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1160) · [подтверждение удаления](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1206) · [ошибка загрузки](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1259) · [раскрытые доли](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=88-1561) |
 | Э-7 Трата (форма) | С-1.4–С-1.6, С-1б | Р-2, Р-3 | FR-018, FR-019, FR-023 | создание · деление с остатком · редактирование · сохранение · ошибка валидации · конфликт версий (409) | [создание](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2563) · [деление с остатком](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2608) · [редактирование](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2657) · [сохранение](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2702) · [ошибка валидации](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2746) · [конфликт версий (409)](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-2791) |
 | Э-8 Перевод (форма) | С-2.2, С-2.3 | Р-2, Р-3 | FR-019, FR-025, FR-026 | создание · предзаполнено из долга · отправка · ошибка валидации · запрет изменения CONFIRMED | [создание](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1605) · [предзаполнено из долга](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1636) · [отправка](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1668) · [ошибка валидации](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1701) · [запрет изменения CONFIRMED](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1734) |
 | Э-9 Решение по переводу | С-2.4, С-2.5, С-2а, С-2б | Р-2 | FR-027 | входящий PENDING · обработка · CONFIRMED · REJECTED · отказ 403 | [входящий PENDING](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1770) · [обработка](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1787) · [CONFIRMED](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1806) · [REJECTED](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1823) · [отказ 403](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=56-1840) |
@@ -87,14 +87,14 @@
 | Э-3 Мои поездки | 4 | ✓ | — | 4 |
 | Э-4 Профиль | 5 | ✓ | — | 5 |
 | Э-5 Создание поездки | 3 | ✓ | — | 3 |
-| Э-6 Лента операций | 7 | ✓ | — | 7 |
+| Э-6 Лента операций | 8 | ✓ | — | 8 |
 | Э-7 Трата (форма) | 6 | ✓ | — | 6 |
 | Э-8 Перевод (форма) | 5 | ✓ | — | 5 |
 | Э-9 Решение по переводу | 5 | ✓ | — | 5 |
 | Э-10 Баланс и долги | 5 | ✓ | — | 5 |
 | Э-11 Настройки поездки | 7 | ✓ | — | 7 |
 | Э-12 Ошибка приглашения | 2 | ✓ | — | 2 |
-| **Итого** | **58** | **12 экранов** | **0** | **58** |
+| **Итого** | **59** | **12 экранов** | **0** | **59** |
 
 ### 2.4. Описание экранов
 
@@ -171,9 +171,9 @@
 
 #### Э-6 Лента операций
 
-* **Назначение:** С-1а, С-1.4, С-1.6, С-2.4, С-3.3–С-3.4, С-4.5 — открытие поездки по приглашению или после создания, просмотр списка трат и переводов с курсорной пагинацией по 50 записей, переход к добавлению операций и режим только чтения после закрытия (ФТ-012, ФТ-020, ФТ-030).
-* **Данные:** заголовок поездки, даты, неизменяемый бейдж валюты; переключатель табов: **«Лента операций»** (активна) / **«Баланс и долги»**; список карточек трат (название, дата, плательщик, сумма крупно, количество участников деления) и переводов (отправитель → получатель, сумма, цветной статус `PENDING` / `CONFIRMED` / `REJECTED`); кнопки «Редактировать» и «Удалить» только у собственных записей (ФТ-021).
-* **Действия:** «+ Трата» → Э-7 (С-1.4); «+ Перевод» → Э-8 (С-2.2); клик по неподтверждённому переводу получателем → Э-9 (С-2.4, ФТ-027); переход на вкладку «Баланс и долги» → Э-10 (С-1.7); иконка шестерёнки → Э-11; удаление операции → диалог подтверждения → вызов DELETE (ФТ-024).
+* **Назначение:** С-1а, С-1.4, С-1.6, С-2.4, С-3.3–С-3.4, С-4.5, С-6 — открытие поездки по приглашению или после создания, просмотр списка трат и переводов с курсорной пагинацией по 50 записей и точных долей, переход к добавлению операций и режим только чтения после закрытия (ФТ-012, ФТ-020, ФТ-030, ФТ-031).
+* **Данные:** заголовок поездки, даты, неизменяемый бейдж валюты; переключатель табов: **«Лента операций»** (активна) / **«Баланс и долги»**; список карточек трат (название, дата, плательщик, сумма крупно, количество участников деления, раскрываемые сохранённые `splits`) и переводов (отправитель → получатель, сумма, цветной статус `PENDING` / `CONFIRMED` / `REJECTED`); кнопки «Редактировать» и «Удалить» только у собственных записей (ФТ-021).
+* **Действия:** «+ Трата» → Э-7 (С-1.4); «+ Перевод» → Э-8 (С-2.2); клик по неподтверждённому переводу получателем → Э-9 (С-2.4, ФТ-027); переход на вкладку «Баланс и долги» → Э-10 (С-1.7); иконка шестерёнки → Э-11; удаление операции → диалог подтверждения → вызов DELETE (ФТ-024); «Показать доли» / «Скрыть доли» у траты → локальное раскрытие/сворачивание сохранённых долей без запроса и права редактирования (С-6, ФТ-031).
 * **Состояния:**
 * **6а — список операций:** скролл ленты с отображением трат и переводов;
 * **6б — первичная загрузка:** скелетоны карточек ленты;
@@ -182,6 +182,7 @@
 * **6д — поездка закрыта (ФТ-030):** закреплённый серый баннер «Поездка закрыта. Добавление и изменение операций заблокировано», нижняя панель кнопок скрыта;
 * **6е — подтверждение удаления:** модальное окно с названием операции и кнопками «Удалить» и «Отмена»; доступно только автору записи (ФТ-021, ФТ-024);
 * **6ж — ошибка загрузки:** баннер «Не удалось загрузить операции» и кнопка «Повторить»; уже загруженный список остаётся на экране.
+* **6з — раскрытые доли траты (С-6, ФТ-031):** под метаданными траты список «участник деления — сохранённая сумма» из `splits`; сумма строк равна сумме траты. Кнопка «Скрыть доли» сворачивает список. Доступно независимо от `can_edit`/`can_delete`, без изменения фильтра и пагинации. [Макет состояния](https://www.figma.com/design/n6baTXxJBnkMHGqCipsubw/AI-Dev?node-id=88-1561) создан и проверен через Figma Desktop Bridge 27.12.2026.
 
 
 * **Тексты:** заголовок — название поездки; кнопки быстрой панели: «+ Трата» и «+ Перевод».
@@ -300,6 +301,7 @@
 * Карточка траты (лента);
 * Карточка перевода (лента, варианты бейджей: `PENDING`, `CONFIRMED`, `REJECTED`);
 * Строка попарного долга (с кнопкой быстрого погашения и без);
+* Раскрываемый список долей траты — `collapsed` / `expanded`, доступный любому участнику поездки;
 * Плашка личного баланса (зелёная «вам должны», красная «вы должны», серая «расчёты закрыты»);
 * Модальная шторка (Bottom Sheet) с подложкой затемнения (Backdrop).
 
