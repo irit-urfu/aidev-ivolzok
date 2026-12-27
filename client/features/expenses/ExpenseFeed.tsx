@@ -21,6 +21,7 @@ export function ExpenseFeed({
   onLoadMore: () => void; onDeleted: (item: FeedItem) => void; onEdit: (expense: Expense) => void;
 }) {
   const [deleting, setDeleting] = useState<FeedItem | null>(null);
+  const [expandedExpenseIds, setExpandedExpenseIds] = useState<Set<number>>(new Set());
   const [error, setError] = useState('');
   useEffect(() => { setError(''); }, [kind]);
   const names = new Map(trip.members.map(member => [member.user_id, member.display_name]));
@@ -48,7 +49,28 @@ export function ExpenseFeed({
     {loading && items.length === 0 ? <p>Загружаем операции</p> : items.length === 0 ? (!loadError && <div className="empty"><span className="empty-icon"><Icon name="receipt" size={24} /></span><p>{emptyMessage}</p></div>) :
       <div className="trip-list">{items.map(item => <article className="card operation-card" key={`${item.kind}-${item.id}`}>
         <div className="operation-heading"><span className="operation-icon"><Icon name={item.kind === 'EXPENSE' ? 'receipt' : 'transfer'} /></span><div>{item.kind === 'EXPENSE' ? <h2>{item.expense?.title}</h2> : <h2>{names.get(item.transfer?.sender_id ?? 0)} → {names.get(item.transfer?.receiver_id ?? 0)}</h2>}<p>{formatDate(item.date)}</p></div><strong>{formatMoney(item.amount_cents)} {trip.currency}</strong></div>
-        {item.kind === 'EXPENSE' && item.expense && <p className="operation-meta">Оплатил: {names.get(item.expense.payer_id)} · Участников: {item.expense.participant_ids.length}</p>}
+        {item.kind === 'EXPENSE' && item.expense && <>
+          <p className="operation-meta">Оплатил: {names.get(item.expense.payer_id)} · Участников: {item.expense.participant_ids.length}</p>
+          <button
+            type="button"
+            className="text-link expense-shares-toggle"
+            aria-expanded={expandedExpenseIds.has(item.expense.id)}
+            aria-controls={`expense-shares-${item.expense.id}`}
+            onClick={() => setExpandedExpenseIds(current => {
+              const next = new Set(current);
+              if (next.has(item.expense!.id)) next.delete(item.expense!.id);
+              else next.add(item.expense!.id);
+              return next;
+            })}
+          >{expandedExpenseIds.has(item.expense.id) ? 'Скрыть доли' : 'Показать доли'}</button>
+          {expandedExpenseIds.has(item.expense.id) && <div className="split-preview expense-shares" id={`expense-shares-${item.expense.id}`}>
+            {item.expense.splits.map(split => <div key={split.user_id}>
+              <span>{names.get(split.user_id)}</span>
+              <span>{formatMoney(split.share_amount_cents)} {trip.currency}</span>
+            </div>)}
+            <div className="split-total"><span>Сумма долей</span><strong>{formatMoney(item.expense.splits.reduce((sum, split) => sum + split.share_amount_cents, 0))} {trip.currency}</strong></div>
+          </div>}
+        </>}
         {item.transfer && <span className={`badge status-${item.transfer.status.toLowerCase()}`}>{({ PENDING: 'Ожидает подтверждения', CONFIRMED: 'Подтверждён', REJECTED: 'Отклонён' })[item.transfer.status]}</span>}
         {trip.status === 'ACTIVE' && item.transfer?.status === 'PENDING' && item.transfer.receiver_id === actor &&
           ['CONFIRMED','REJECTED'].map(decision => <button key={decision} onClick={async () => {
