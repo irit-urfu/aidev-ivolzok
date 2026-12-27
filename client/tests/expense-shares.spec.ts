@@ -73,6 +73,9 @@ test('доли раскрываются и скрываются без пере�
   });
 
   await page.goto('/trips/7');
+  const expensesFilter = page.getByRole('button', { name: 'Траты', exact: true });
+  await expensesFilter.click();
+  await expect(expensesFilter).toHaveAttribute('aria-pressed', 'true');
   const card = expenseCard(page);
   await expect(card).toBeVisible();
   const initialFeedRequests = feedRequests;
@@ -85,6 +88,8 @@ test('доли раскрываются и скрываются без пере�
   await expect(card.getByText('33,33 RUB').first()).toBeVisible();
   await expect(card.getByText('33,33 RUB').nth(1)).toBeVisible();
   await expect(card).toContainText('Шахзод');
+  await expect(expensesFilter).toHaveAttribute('aria-pressed', 'true');
+  await expect(card).toBeVisible();
   expect(feedRequests).toBe(initialFeedRequests);
 
   await card.getByRole('button', { name: 'Скрыть доли' }).click();
@@ -92,6 +97,7 @@ test('доли раскрываются и скрываются без пере�
   await expect(card.getByText('Иван Козлов', { exact: true })).toBeHidden();
   await expect(card.getByText('Алексей', { exact: true })).toBeHidden();
   await expect(card.getByText('Шахзод', { exact: true })).toBeHidden();
+  await expect(expensesFilter).toHaveAttribute('aria-pressed', 'true');
   await expect(card).toBeVisible();
   expect(feedRequests).toBe(initialFeedRequests);
 });
@@ -181,5 +187,9 @@ test('HTML в имени участника отображается текст�
   await card.getByRole('button', { name: 'Показать доли' }).click();
   await expect(card.getByText(unsafeName, { exact: true })).toBeVisible();
   await expect(card.locator('img[src="x"]')).toHaveCount(0);
-  await expect(card).toContainText('100,00 RUB');
+  const totalRow = card
+    .locator('#expense-shares-1')
+    .getByRole('row')
+    .filter({ hasText: 'Сумма долей' });
+  await expect(totalRow).toContainText('100,00 RUB');
 });
