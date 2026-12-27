@@ -63,12 +63,12 @@ export function ExpenseFeed({
               return next;
             })}
           >{expandedExpenseIds.has(item.expense.id) ? 'Скрыть доли' : 'Показать доли'}</button>
-          {expandedExpenseIds.has(item.expense.id) && <div className="split-preview expense-shares" id={`expense-shares-${item.expense.id}`}>
-            {item.expense.splits.map(split => <div key={split.user_id}>
+          {expandedExpenseIds.has(item.expense.id) && <div className="split-preview expense-shares" id={`expense-shares-${item.expense.id}`} role="table" aria-label="Доли участников">
+            {item.expense.splits.map(split => <div key={split.user_id} role="row">
               <span>{names.get(split.user_id)}</span>
               <span>{formatMoney(split.share_amount_cents)} {trip.currency}</span>
             </div>)}
-            <div className="split-total"><span>Сумма долей</span><strong>{formatMoney(item.expense.splits.reduce((sum, split) => sum + split.share_amount_cents, 0))} {trip.currency}</strong></div>
+            <div className="split-total" role="row"><span>Сумма долей</span><strong>{formatMoney(item.expense.splits.reduce((sum, split) => sum + split.share_amount_cents, 0))} {trip.currency}</strong></div>
           </div>}
         </>}
         {item.transfer && <span className={`badge status-${item.transfer.status.toLowerCase()}`}>{({ PENDING: 'Ожидает подтверждения', CONFIRMED: 'Подтверждён', REJECTED: 'Отклонён' })[item.transfer.status]}</span>}
